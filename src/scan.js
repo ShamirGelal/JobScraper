@@ -4,6 +4,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { boardId, boardURL, firecrawl, feedURL, harvest, ingestFeed } from './sources.js';
 
 export function validate(config) {
+  if(config.detailBudget!=null && (!Number.isInteger(config.detailBudget)||config.detailBudget<1))
+    throw Error('Expected a positive integer detailBudget');
   for (const key of ['boardMinutes','discoveredMinutes','feedMinutes']) {
     if (!Number.isInteger(config[key]) || config[key] < 1) throw Error('Invalid minutes in config.json for '+key);
   }
@@ -50,14 +52,16 @@ function selectBoards(store,config,updates) {
       n++;
     }
   }
-  store.db.exec('UPDATE companies SET selected=0 WHERE selected=1');
-  const select=store.db.prepare('UPDATE companies SET selected=1 WHERE id=?');
-  for(const id of active.keys()) select.run(id);
+  const select=store.db.prepare('UPDATE companies SET selected=? WHERE id=?');
+  for(const row of store.registry()) {
+    const selected=Number(active.has(row.id));
+    if(selected!==row.selected) select.run(selected,row.id);
+  }
   return active;
 }
 
 export async function scan(store, config, options = {}) {
-  const {now=Date.now(), force=false, get=request, apiKey=process.env.FIRECRAWL_API_KEY, pace=250, log=console.log} = options;
+  const {now=Date.now(), force=false, directOnly=false, get=request, apiKey=process.env.FIRECRAWL_API_KEY, pace=250, log=console.log} = options;
   const history = new Map(store.status().map(s=>[s.id,s]));
   const prior = new Set([...history.values()].filter(s=>s.good!==null).map(s=>s.id));
   const results = [];
@@ -78,7 +82,7 @@ export async function scan(store, config, options = {}) {
       results.push({id,label,delay,error:{message,retryAfter:err.retryAfter}});
     }
   }
-  await run('simplify','Simplify / Pitt CSC', config.feedMinutes*60000,
+  if(!directOnly) await run('simplify','Simplify / Pitt CSC', config.feedMinutes*60000,
     async () => ingestFeed(await get(feedURL)));
   if (config.firecrawl.enabled) {
     for (const [i,query] of config.firecrawl.queries.entries()) {
@@ -98,11 +102,12 @@ export async function scan(store, config, options = {}) {
   }
   // Stage discovery and board results together so an interrupted initial scan cannot generate a backlog.
   const boards=store.transaction(()=>selectBoards(store,config,results));
-  const ids=new Set(['simplify', ...boards.keys()]);
+  const ids=new Set(boards.keys());
+  if(!directOnly) ids.add('simplify');
   if (config.firecrawl.enabled) config.firecrawl.queries.forEach((_,i)=>ids.add('search-'+i));
   const queue = [...boards].map(([id,b])=>[id,b,b.minutes*60000])
     .filter(([id,,delay])=>should(id,delay));
-  if (!queue.length && !results.length) return {checked:0,failed:0};
+  if (!queue.length && !results.length && store.meta('ids')===JSON.stringify([...ids])) return {checked:0,failed:0};
   log('Checking '+queue.length+' of '+boards.size+' employer boards…');
   async function worker() {
     while (queue.length) {

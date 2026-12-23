@@ -7,12 +7,12 @@ const script = readFileSync(new URL('./notify.ps1',import.meta.url),'utf8');
 
 export async function notify(job) {
   if (process.platform !== 'win32') throw Error('Desktop alerts require Windows');
-  if (job && !safeURL(job.url)) throw Error('Invalid application URL');
+  if (job && !safeURL(job.applicationUrl||job.url)) throw Error('Invalid application URL');
   const data = job ? {
     RADAR_TITLE: (job.company+' | '+job.title).slice(0,140),
     RADAR_BODY: [(job.locations.join(' / ') || 'Location unknown').slice(0,90),job.term,
       job.flags[0],job.source==='Simplify'?'Feed lead':'Employer board'].filter(Boolean).join(' · '),
-    RADAR_LINK: job.url
+    RADAR_LINK: job.applicationUrl||job.url
   } : {
     RADAR_TITLE:'Internship Radar | Test alert',
     RADAR_BODY:'Desktop delivery test. New matches will include a link to the posting.',

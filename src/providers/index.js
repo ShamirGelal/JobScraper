@@ -26,19 +26,22 @@ export async function harvest(board,get,{previous=new Map(),now=Date.now(),budge
   if(sample) jobs.splice(1);
   const queue=[];
   for(const j of jobs) {
-    if(j.description) {j.detailsAt=now;continue;}
+    if(j.description) continue;
     if(!api.fetchDetails) continue;
     const old=previous.get(j.id);
     if(old?.description) {
-      const keep={...old,title:j.title,revision:j.revision,url:j.url};
+      const keep={...old,title:j.title,company:j.company,revision:j.revision,url:j.url,externalId:j.externalId};
+      if(j.locations.length && (old.detailRevision!==j.revision || !old.locations?.length)) keep.locations=j.locations;
+      if(j.remote!=null) keep.remote=j.remote;
+      if(j.type) keep.type=keep.employmentType=j.type;
       if(j.posted) keep.postedAt=keep.posted=j.posted;
       Object.assign(j,keep);
       if(old.detailRevision===j.revision && now-old.detailsAt<86400000) continue;
     }
-    queue.push({j,last:old?.attemptedAt||0});
+    queue.push({j,last:old?.attemptedAt||0,fresh:!old});
   }
   let errors=0;
-  queue.sort((a,b)=>a.last-b.last);
+  queue.sort((a,b)=>Number(b.fresh)-Number(a.fresh)||a.last-b.last);
   for(const {j,last} of queue) {
     if(budget--<=0) {j.attemptedAt=last;continue;}
     j.attemptedAt=now;
@@ -46,6 +49,7 @@ export async function harvest(board,get,{previous=new Map(),now=Date.now(),budge
       const details=await api.fetchDetails(board,j,get);
       if(!details.description) throw Error('Missing posting description');
       const values=Object.fromEntries(Object.entries(details).filter(([,v])=>v!=null && v!=='' && (!Array.isArray(v)||v.length)));
+      if(values.posted) values.precisePublication=undefined;
       Object.assign(j,normalize(board,{...j,...values}),{detailsAt:now,detailRevision:j.revision});
     } catch(error) {
       if(error.status===429||error.retryAfter) throw error;

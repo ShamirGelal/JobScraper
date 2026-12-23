@@ -1,6 +1,6 @@
 {
   "name": "internship-radar",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Windows internship alerts from public employer boards and Simplify",
   "private": true,
   "type": "module",
@@ -12,7 +12,9 @@
     "scan": "node src/cli.js once",
     "status": "node src/cli.js status",
     "notify": "node src/cli.js notify",
+    "boards": "node src/registry.js",
     "test": "node --test --test-isolation=none",
-    "validate:live": "node scripts/validate.js"
+    "validate:live": "node scripts/validate.js",
+    "evaluate:report": "node scripts/evaluation.js report"
   }
 }

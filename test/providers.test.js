@@ -1,0 +1,130 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {boardFromURL,jobKey} from '../src/identity.js';
+import {boardURL,harvest} from '../src/providers/index.js';
+import {pages} from '../src/providers/pages.js';
+import {retryDelay,transport} from '../src/http.js';
+
+const board=(kind,slug)=>({kind,slug,company:'Example'});
+const workday=board('workday','icf.wd5.myworkdayjobs.com/ICFExternal_Career_Site');
+const oracle=board('oracle','edix.fa.us2.oraclecloud.com/CX_1');
+const icims=board('icims','careers-gdms.icims.com');
+const smart=board('smartrecruiters','LLNL');
+const row=n=>({title:'Software Intern '+n,externalPath:'/job/VA/Intern_R'+n,locationsText:'VA',postedOn:'Posted Today'});
+const html='<p>Core &amp; logic</p><p>Eligibility</p>';
+const expected='Core & logic\nEligibility';
+
+test('Workday paginates both searches, unifies requisitions and fetches multiple locations',async()=>{
+  const calls=[];
+  const result=await harvest(workday,async(url,options)=>{
+    if(options) {
+      assert.equal(options.method,'POST');
+      const {offset,searchText,limit}=JSON.parse(options.body);
+      assert.equal(limit,20);
+      calls.push([offset,searchText]);
+      return {total:offset?0:2,jobPostings:[row(offset)]};
+    }
+    assert.match(url,/wday\/cxs\/icf\/ICFExternal_Career_Site\/job\/VA\/Intern_R[01]$/);
+    return {jobPostingInfo:{jobDescription:html,location:'Reston, VA',additionalLocations:[{location:'Tysons, VA'}]}};
+  });
+  assert.deepEqual(calls,[[0,'intern'],[1,'intern'],[0,'co-op'],[1,'co-op']]);
+  assert.equal(result.jobs.length,2);
+  const j=result.jobs[0];
+  assert.deepEqual(j.locations,['Reston, VA','Tysons, VA']);
+  assert.equal(j.description,expected);
+  assert.equal(j.postedAt,null);
+  assert.equal(j.id,jobKey('https://icf.wd5.myworkdayjobs.com/en-US/ICFExternal_Career_Site/job/New-title_R0?source=abc'));
+});
+
+test('Oracle retains site, secondary locations, responsibilities and full qualifications',async()=>{
+  const res=await harvest(oracle,async url=>{
+    if(url.includes('RequisitionDetails')) return {Id:17,ExternalDescriptionStr:html,
+      ExternalResponsibilitiesStr:'<p>Build software</p>',ExternalQualificationsStr:'C++'};
+    assert.ok(url.includes('siteNumber=CX_1'));
+    return {items:[{SiteNumber:'CX_1',TotalJobsCount:1,requisitionList:[
+      {Id:17,Title:'Embedded Intern',PrimaryLocation:'Herndon, VA',secondaryLocations:[{Name:'Austin, TX'}]}]}]};
+  });
+  assert.equal(res.jobs[0].description,expected+'\nBuild software\nC++');
+  assert.equal(res.jobs[0].externalId,'17');
+  assert.deepEqual(res.jobs[0].locations,['Herndon, VA','Austin, TX']);
+  await assert.rejects(harvest(oracle,async()=>({items:[{SiteNumber:'CX_2',TotalJobsCount:0}]})),/Wrong Oracle/);
+});
+
+test('iCIMS reads HTML pagination and structured details, rejects interstitials',async()=>{
+  const res=await harvest(icims,async url=>{
+    if(!url.includes('/jobs/search')) return '<script type="application/ld+json">'+JSON.stringify({
+      '@graph':[{'@type':'JobPosting',title:'Hardware Intern',description:html,datePosted:'2026-10-11T00:00:00Z',
+        jobLocation:{address:{addressLocality:'Tempe',addressRegion:'AZ',addressCountry:'US'}},
+        baseSalary:{currency:'USD',value:{minValue:20,maxValue:31,unitText:'HOUR'}}}]
+    })+'</script>';
+    const page=Number(new URL(url).searchParams.get('pr'));
+    return '<a href="/jobs/'+(100+page)+'/hardware/job?source=feed"><span>Job Title</span> Hardware Intern</a> Page '+(page+1)+' of 2';
+  });
+  assert.equal(res.jobs.length,2);
+  const j=res.jobs[1];
+  assert.equal(j.id,'icims:careers-gdms.icims.com:101');
+  assert.equal(j.description,expected);
+  assert.equal(j.salaryMax,31);
+  assert.deepEqual(j.locations,['Tempe, AZ, US']);
+  await assert.rejects(harvest(icims,async()=>'<h1>Temporarily unavailable</h1>'),/Unrecognized/);
+});
+
+test('SmartRecruiters keeps the public application URL, release date, employment type and all sections',async()=>{
+  const data=await harvest(smart,async url=>url.endsWith('/600')?
+    {applyUrl:'https://example.com/apply',jobAd:{sections:{jobDescription:{text:html},qualifications:{text:'Python'}}}}:
+    {totalFound:1,content:[{id:'600',name:'Research',location:{remote:true,fullLocation:'USA'},
+       typeOfEmployment:{label:'Internship'},releasedDate:'2026-10-11T00:00:00Z'}]});
+  const j=data.jobs[0];
+  assert.equal(j.applicationUrl,'https://example.com/apply');
+  assert.equal(j.employmentType,'Internship');
+  assert.equal(j.description,expected+'\nPython');
+  assert.equal(j.remote,true);
+  assert.equal(j.postedAt,'2026-10-11T00:00:00.000Z');
+});
+
+test('new and never attempted details take precedence, revisions refresh, 429 interrupts safely',async()=>{
+  const records=[row(1),row(2)];
+  const get=async(url,options)=>options?{total:records.length,jobPostings:records}:
+    {jobPostingInfo:{jobDescription:html}};
+  const first=await harvest(workday,get,{now:10,budget:1});
+  assert.equal(first.missingDetails,1);
+  records.push(row(3));
+  const previous=new Map(first.jobs.map(j=>[j.id,j]));
+  const next=await harvest(workday,get,{now:20,budget:1,previous});
+  assert.equal(next.jobs[0].detailsAt,10);
+  assert.equal(next.jobs[2].detailsAt,20);
+  records[0].postedOn='Changed';
+  await assert.rejects(harvest(workday,async(url,opt)=>{
+    if(!opt) throw Object.assign(Error('Limited'),{status:429});
+    return get(url,opt);
+  },{previous}),/Limited/);
+});
+
+test('pagination rejects partial, repeated, changing or oversized result sets',async()=>{
+  const opts={size:1,identity:r=>r.id,limit:2};
+  await assert.rejects(pages(async()=>({rows:[],total:1}),opts),/Incomplete/);
+  await assert.rejects(pages(async()=>({rows:[{id:'a'}]}),opts),/Repeated/);
+  await assert.rejects(pages(async n=>({rows:[{id:n+1}],total:2+n}),opts),/changed/);
+  await assert.rejects(pages(async n=>({rows:[{id:n+1}]}),opts),/safety/);
+});
+
+test('discovered sources stay on configured ATS domains and IDs are scoped to the board',()=>{
+  for(const b of [icims,workday,smart,oracle]) assert.ok(boardURL(b).startsWith('https://'));
+  for(const url of ['https://evilicims.com/jobs/1/job','https://jobs.icims.com.example.com','http://jobs.lever.co/abc',
+    'https://user:pass@jobs.lever.co/abc','https://jobs.lever.co/%2F..']) assert.equal(boardFromURL(url),null);
+  assert.notEqual(jobKey('https://a.icims.com/jobs/1/job'),jobKey('https://b.icims.com/jobs/1/job'));
+  assert.throws(()=>boardURL(board('workday','example.org/foo')),/Invalid/);
+});
+
+test('HTTP respects date and seconds Retry-After and shares cooling across requests on one host',async()=>{
+  assert.equal(retryDelay('10'),10000);
+  assert.equal(retryDelay('Thu, 01 Jan 1970 00:01:00 GMT',1000),59000);
+  let calls=0;
+  const get=transport({spacing:0,fetcher:async()=>{
+    calls++;
+    return new Response('Busy',{status:429,headers:{'Retry-After':'60'}});
+  }});
+  await assert.rejects(get('https://test.example/1'),e=>e.status===429&&e.retryAfter===60000);
+  await assert.rejects(get('https://test.example/2'),/cooldown/);
+  assert.equal(calls,1);
+});

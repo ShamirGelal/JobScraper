@@ -63,8 +63,9 @@ export class Store {
     const id=boardId(board), endpoint=boardURL(board);
     if(!board.company?.trim() || (minutes!=null && (!Number.isInteger(minutes)||minutes<1))) throw Error('Invalid company or interval');
     this.db.prepare("INSERT INTO companies (id,kind,slug,company,endpoint,origin,minutes) VALUES (?,?,?,?,?,?,?) "+
-      "ON CONFLICT(id) DO UPDATE SET company=excluded.company,origin=excluded.origin,minutes=excluded.minutes "+
-      "WHERE excluded.origin='manual' OR (companies.origin!='manual' AND (excluded.origin='config' OR companies.origin!='config'))")
+      "ON CONFLICT(id) DO UPDATE SET company=excluded.company,origin=excluded.origin,minutes=excluded.minutes,slug=excluded.slug,endpoint=excluded.endpoint "+
+      "WHERE (excluded.origin='manual' OR (companies.origin!='manual' AND (excluded.origin='config' OR companies.origin!='config'))) "+
+      "AND (companies.company,companies.origin,companies.minutes,companies.slug) IS NOT (excluded.company,excluded.origin,excluded.minutes,excluded.slug)")
       .run(id,board.kind,board.slug,board.company,endpoint,origin,minutes);
     return id;
   }
@@ -111,7 +112,7 @@ export class Store {
 
   reconcile(activeIds,prior,now) {
     const sources=new Map(this.status().filter(r=>activeIds.has(r.id)&&r.good!==null).map(r=>[r.id,r]));
-    if(!sources.size) return new Set();
+    if(!sources.size && !this.meta('started')) return new Set();
     const start=Number(this.meta('started')||now);
     this.set('started',start);
     const combined=new Map(),alertable=new Set(),newOpenings=new Set();
@@ -125,7 +126,8 @@ export class Store {
       if(feed) {
         const b=boardFromURL(job.url);
         const owner=b && sources.get(boardId(b));
-        if(owner && (!owner.failures || !job.posted || Date.parse(job.posted)<=owner.good)) continue;
+        if(owner && this.db.prepare('SELECT 1 FROM inventory WHERE source=? AND id=?').get(owner.id,r.id)
+          && (!owner.failures || !job.posted || Date.parse(job.posted)<=owner.good)) continue;
       }
       const old=combined.get(r.id);
       if(old && !old.missing && (feed||r.missing)) continue;

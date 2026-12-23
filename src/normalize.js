@@ -1,4 +1,4 @@
-import {jobKey,safeURL} from './identity.js';
+import {boardId,jobKey,safeURL} from './identity.js';
 
 const entities={amp:'&',apos:"'",quot:'"',nbsp:' ',lt:'<',gt:'>',ndash:'–',mdash:'—',rsquo:'’',lsquo:'‘',bull:'•'};
 export function decode(value) {
@@ -25,11 +25,13 @@ export function normalize(board,row) {
   const title=typeof row.title==='string'?plain(row.title):'';
   const url=safeURL(row.url)?.href;
   if(!title || !url || !board.company) throw Error('Missing title, company or HTTPS posting URL');
-  const id=jobKey(url);
+  const id=board.kind==='greenhouse' && /^\d+$/.test(row.externalId)?'greenhouse:'+row.externalId:jobKey(url);
   const type=typeof row.type==='string' ? row.type : null;
   const date=timestamp(row.posted);
   return {
     id, externalId: String(row.externalId??id), company:board.company, provider:board.kind,
+    providerBoard:board.slug?boardId(board):null,
+    precisePublication:row.precisePublication??(!!date && /T\d\d:\d\d.*(?:Z|[+-]\d\d:?\d\d)$/i.test(row.posted)),
     source:board.kind==='simplify'?'Simplify':board.kind, title,locations:strings(row.locations||[]),
     description:typeof row.description==='string'?row.description.trim()||null:null,
     type,employmentType:type,remote:typeof row.remote==='boolean'?row.remote:null,

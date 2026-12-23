@@ -48,6 +48,10 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   const {results,...summary}=report;
   console.log('LIVE_SUMMARY '+JSON.stringify(summary));
   writeFileSync('live-summary.json',JSON.stringify(report,null,2));
+  if(process.env.GITHUB_OUTPUT) {
+    const cohort=results.filter(r=>r.ok && r.listed<=600).map(r=>r.id).sort();
+    appendFileSync(process.env.GITHUB_OUTPUT,'cohort='+JSON.stringify(cohort)+'\n');
+  }
   if(process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,
     '## Employer validation\n\n'+summary.employers+' distinct employers passed. Each required a normalized posting, a description and an HTTPS link.\n\n'+
     Object.entries(summary.providers).map(([k,n])=>'- '+k+' — '+n).join('\n')+'\n');

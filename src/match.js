@@ -56,11 +56,14 @@ function incompatible(description, config) {
 }
 
 export function titleArea(title, type, config) {
+  if(/\bgo[- ]to[- ]market\b/i.test(title)) return null;
   const early = areas.at(-1)[1].test(title);
   if (!intern.test(title + ' ' + type) && !(early && /\b(program|explore|ignite|propel|step|university|fellowship|fttp|summit)\b/i.test(title))) return null;
   if (excluded.test(title) || config.ignoreTitlePhrases.some(x => title.toLowerCase().includes(x.toLowerCase()))) return null;
   if (/\b(product manag\w*|project manag\w*|program manag\w*|accounting|marketing intern|business analyst)\b/i.test(title) && !/engineer/i.test(title)) return null;
   if (/\b(ph\.?d|doctoral|mba|master'?s?|graduate student|graduate research|graduate intern)\b/i.test(title) && !/\b(bachelor|undergrad\w*|bs|bsc)\b/i.test(title)) return null;
+  if(/\badas\b/i.test(title)) return 'Robotics';
+  if(/\breverse engineer(?:ing)?\b/i.test(title)) return 'Software';
   return areas.find(([,pattern]) => pattern.test(title))?.[0] ??
     (config.extraTitlePhrases.some(x => title.toLowerCase().includes(x.toLowerCase())) ? 'Custom' : null);
 }
