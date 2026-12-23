@@ -3,6 +3,7 @@
   "preferredTerm": "Summer 2027",
   "classYear": 1,
   "boardMinutes": 5,
+  "detailBudget": 12,
   "discoveredMinutes": 20,
   "feedMinutes": 30,
   "autoBoardLimit": 75,
@@ -56,7 +57,7 @@
       "tri": "Toyota Research Institute",
       "CesiumAstro": "CesiumAstro",
       "clearedge": "ClearEdge",
-      "cirrus": "Cirrus Logic",
+      "pivotal": "Pivotal",
       "SimbeRobotics": "Simbe Robotics",
       "multiplylabs": "Multiply Labs",
       "veeva": "Veeva Systems",
@@ -73,7 +74,7 @@
       "cobot": "Collaborative Robotics",
       "aurora-operations-inc": "Aurora Innovation",
       "rivianvw.tech": "Rivian and Volkswagen Group Technologies",
-      "atomicsemi": "Atomic Semi",
+      "fab2": "Fab2",
       "1x": "1X",
       "qumulo": "Qumulo",
       "ramp": "Ramp",
@@ -85,13 +86,13 @@
       "mach9": "Mach9"
     },
     "workday": {
-      "icf.wd5.myworkdayjobs.com/icfexternal_career_site": "ICF International",
-      "caci.wd1.myworkdayjobs.com/external": "CACI",
-      "bah.wd1.myworkdayjobs.com/bah_jobs": "Booz Allen",
-      "gdit.wd5.myworkdayjobs.com/gdit_earlytalent": "General Dynamics Information Technology",
+      "icf.wd5.myworkdayjobs.com/ICFExternal_Career_Site": "ICF International",
+      "leidos.wd5.myworkdayjobs.com/External": "Leidos",
+      "bah.wd1.myworkdayjobs.com/BAH_Jobs": "Booz Allen",
+      "gdit.wd5.myworkdayjobs.com/External_Career_Site": "General Dynamics Information Technology",
       "fanniemae.wd1.myworkdayjobs.com/FannieMaeCareers": "Fannie Mae",
-      "parsons.wd5.myworkdayjobs.com/search": "Parsons",
-      "moog.wd5.myworkdayjobs.com/moog_external_career_site": "Moog"
+      "parsons.wd5.myworkdayjobs.com/Search": "Parsons",
+      "moog.wd5.myworkdayjobs.com/MOOG_External_Career_Site": "Moog"
     },
     "oracle": {
       "jpmc.fa.oraclecloud.com/CX_1001": "JPMorgan Chase",
@@ -104,6 +105,7 @@
     },
     "icims": {
       "careers-peraton.icims.com": "Peraton",
+      "careers-sargentlundy.icims.com": "Sargent & Lundy",
       "careers-gdms.icims.com": "General Dynamics Mission Systems",
       "careers-sig.icims.com": "Susquehanna",
       "careers-simventions.icims.com": "SimVentions",

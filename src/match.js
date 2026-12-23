@@ -70,6 +70,7 @@ export function match(job, config, now = Date.now()) {
   if (!area) return null;
   const geo = geography(job.locations);
   if (!geo) return null;
+  if (job.remote === true) geo.remote = true;
   const degrees = job.degrees || [];
   if (degrees.length && degrees.every(d => /master|ph\.?d|doctor|mba/i.test(d))) return null;
   const description = job.description || '';

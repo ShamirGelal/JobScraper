@@ -9,7 +9,7 @@ export const endpoint=b=>base(b)+'/jobs';
 export async function fetchJobs(b,get) {
   return searches(async searchText=>{
     const rows=await pages(async offset=>{
-      const data=await get(endpoint(b),{method:'POST',headers:{'Content-Type':'application/json'},
+      const data=await get(endpoint(b),{method:'POST',headers:{'Content-Type':'application/json','Accept-Language':'en-US'},
         body:JSON.stringify({appliedFacets:{},limit:20,offset,searchText})});
       if(!offset && !Number.isInteger(data.total)) throw Error('Missing Workday first page count');
       if(data.total>=2000) throw Error('Workday result cap reached');

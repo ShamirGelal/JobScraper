@@ -3,6 +3,7 @@ import {pathToFileURL} from 'node:url';
 import {harvest} from '../src/providers/index.js';
 import {request} from '../src/http.js';
 import {safeURL,boardId} from '../src/identity.js';
+import {isStudentRole} from '../src/normalize.js';
 
 export function configured(config) {
   return Object.entries(config.boards).flatMap(([kind,items])=>Object.entries(items)
@@ -23,6 +24,7 @@ export async function probe(boards,get=request) {
         const j=result.jobs[0];
         if(!j) throw Error('Empty result');
         if(!j.title||!j.externalId||!safeURL(j.applicationUrl)||!j.description?.trim()) throw Error('Missing job fields');
+        status.student=isStudentRole(j);
         status.ok=true;
       } catch(e) {
         status.error=(e.status?'HTTP '+e.status:e.cause?.code||e.name==='SyntaxError' && 'Invalid JSON'||e.message).slice(0,110);
@@ -37,7 +39,8 @@ export async function probe(boards,get=request) {
   const employers=new Set(successes.map(r=>r.company.trim().toLowerCase())).size;
   const providers={};
   for(const r of results) providers[r.provider]=(providers[r.provider]||0)+Number(r.ok);
-  return {at:new Date().toISOString(),count:results.length,employers,providers,results};
+  const studentBoards=new Set(successes.filter(r=>r.student).map(r=>r.company.trim().toLowerCase())).size;
+  return {at:new Date().toISOString(),count:results.length,employers,studentBoards,providers,results};
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   const config=JSON.parse(readFileSync('config.json','utf8'));
@@ -48,5 +51,7 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   if(process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,
     '## Employer validation\n\n'+summary.employers+' distinct employers passed. Each required a normalized posting, a description and an HTTPS link.\n\n'+
     Object.entries(summary.providers).map(([k,n])=>'- '+k+' — '+n).join('\n')+'\n');
-  if(report.employers<50 || Object.values(report.providers).some(n=>!n)) process.exitCode=1;
+  const unavailable=Object.keys(report.providers).filter(k=>!report.providers[k]);
+  if(unavailable.length) console.warn('No live evidence for '+unavailable.join(', '));
+  if(report.employers<50 || (!process.argv.includes('--cohort') && unavailable.length)) process.exitCode=1;
 }
