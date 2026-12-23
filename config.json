@@ -4,12 +4,20 @@
   "classYear": 1,
   "boardMinutes": 5,
   "detailBudget": 12,
+  "customDetailBudget": 6,
+  "customHosts": [
+    "jobs.keysight.com", "jobs.l3harris.com", "careers.skyworksinc.com",
+    "jobs.ametek.com", "seagatecareers.com", "www.amazon.jobs", "amazon.jobs",
+    "careers.garmin.com", "careers.rivian.com", "careers.docusign.com",
+    "careers.jhuapl.edu", "careers.nintendo.com", "www.hudsonrivertrading.com"
+  ],
   "discoveredMinutes": 20,
   "feedMinutes": 30,
   "autoBoardLimit": 75,
   "firecrawlBoardLimit": 15,
   "firecrawl": {
     "enabled": false,
+    "customDetailBudget": 0,
     "resultsPerQuery": 10,
     "queries": [
       "\"software engineering intern\" (\"Virginia\" OR \"Maryland\" OR \"Washington DC\")",

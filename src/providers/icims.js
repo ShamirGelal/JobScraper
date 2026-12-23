@@ -1,4 +1,5 @@
-import {decode,normalize,plain,strings} from '../normalize.js';
+import {structuredPosting} from './custom.js';
+import {decode,normalize,plain} from '../normalize.js';
 import {pages,searches} from './pages.js';
 export const endpoint=b=>'https://'+b.slug+'/jobs/search';
 const attr=(html,key)=>html.match(new RegExp('\\b'+key+'\\s*=\\s*["\\x27]([^"\\x27]*)["\\x27]','i'))?.[1];
@@ -39,20 +40,8 @@ export async function fetchJobs(b,get) {
 
 export async function fetchDetails(b,j,get) {
   const html=await get(j.url+'?in_iframe=1',{format:'text'});
-  for(const [,script] of html.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
-    let data;
-    try {data=JSON.parse(script);} catch {continue;}
-    const job=[data].flat().flatMap(d=>d?.['@graph']||[d]).find(d=>[d?.['@type']].flat().includes('JobPosting'));
-    if(!job) continue;
-    const locations=[job.jobLocation||[]].flat().map(l=>{
-      const a=l.address||{};
-      return strings([a.addressLocality,a.addressRegion,a.addressCountry?.name||a.addressCountry]).join(', ');
-    });
-    const salary=job.baseSalary?.value;
-    return {title:job.title,locations,description:plain(job.description),posted:job.datePosted,
-      type:[job.employmentType||[]].flat().join(' '),remote:job.jobLocationType==='TELECOMMUTE'?true:null,
-      salaryMin:salary?.minValue,salaryMax:salary?.maxValue,salaryUnit:salary?.unitText,currency:job.baseSalary?.currency};
-  }
+  const structured=structuredPosting(html);
+  if(structured?.description) return structured;
   const blocks=[...html.matchAll(/<(?:div|section)\b[^>]*class=["'][^"']*iCIMS_Job(?:Content|Description|Section)[^"']*["'][^>]*>([\s\S]*?)<\/(?:div|section)>/gi)];
   return {description:blocks.map(m=>plain(m[1])).join('\n')};
 }

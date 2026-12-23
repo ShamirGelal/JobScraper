@@ -19,6 +19,9 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm test
+      - name: Check public feed recovery and custom career sites
+        if: contains(github.event.head_commit.message, '[recovery]')
+        run: npm run validate:recovery
       - name: Validate public employer boards
         id: verify
         if: contains(github.event.head_commit.message, '[validate]') || contains(github.event.head_commit.message, '[soak-7d]')

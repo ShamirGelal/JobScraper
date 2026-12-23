@@ -1,9 +1,14 @@
 import {request} from './http.js';
+import {enrichFeed} from './providers/custom.js';
 export {request};
 import { setTimeout as sleep } from 'node:timers/promises';
 import { boardId, boardURL, firecrawl, feedURL, harvest, ingestFeed } from './sources.js';
 
 export function validate(config) {
+  for(const budget of [config.customDetailBudget,config.firecrawl.customDetailBudget])
+    if(budget!=null && (!Number.isInteger(budget)||budget<0||budget>50)) throw Error('Invalid custom detail budget');
+  if(config.customHosts && (!Array.isArray(config.customHosts)||config.customHosts.some(h=>typeof h!=='string'||!/^[a-z0-9.-]+\.[a-z]+$/.test(h))))
+    throw Error('Expected explicit employer hostnames');
   if(config.detailBudget!=null && (!Number.isInteger(config.detailBudget)||config.detailBudget<1))
     throw Error('Expected a positive integer detailBudget');
   for (const key of ['boardMinutes','discoveredMinutes','feedMinutes']) {
@@ -83,7 +88,7 @@ export async function scan(store, config, options = {}) {
     }
   }
   if(!directOnly) await run('simplify','Simplify / Pitt CSC', config.feedMinutes*60000,
-    async () => ingestFeed(await get(feedURL)));
+    async () => enrichFeed(ingestFeed(await get(feedURL)),config,get,store.priorJobs('simplify'),now,apiKey));
   if (config.firecrawl.enabled) {
     for (const [i,query] of config.firecrawl.queries.entries()) {
       await run('search-'+i,'Firecrawl '+(i+1),86400000, async () => {
