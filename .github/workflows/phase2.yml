@@ -1,0 +1,21 @@
+name: Phase 2 integration tests
+on:
+  push:
+    branches: [phase-2-ingestion]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
+      - name: Validate public employer boards
+        if: contains(github.event.head_commit.message, '[validate]')
+        run: npm run validate:live
