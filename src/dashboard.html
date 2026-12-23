@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Internship Radar</title>
+<style>
+:root{font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:#152934;background:#f3f6f6;--dim:#506773;--green:#006451;--line:#dce5e6}
+*{box-sizing:border-box}body,h1,p,h2{margin:0}main,header>div{max-width:1210px;margin:auto;padding:0 32px}
+header{color:#eef9f5;background:#102f34}header>div,.brand,.bar,.filters,.split,nav,.firm{display:flex;align-items:center}
+header>div,.split{justify-content:space-between;gap:14px}header>div{min-height:78px;flex-wrap:wrap;padding-block:14px}
+.brand{font-size:21px;font-weight:650;letter-spacing:-.5px;gap:12px}
+#time{font-size:13px;color:#c3d8d8}main{padding-block:30px 60px}
+h1{font-size:clamp(28px,3vw,37px);letter-spacing:-1.2px;font-weight:650}h2{font-size:16px}
+p,.hint,small{color:var(--dim)}p{margin-top:5px}.hint,small{font-size:13px}
+#status{margin-top:15px;padding:11px 16px;background:#e1f2ec;border-radius:9px;color:#185b4c;font-size:14px}
+#status.caution{background:#fff0d6;color:#714a08}
+nav{margin:24px 0 16px;gap:9px;flex-wrap:wrap}
+button,input,select,a{font:inherit}
+button,select,input{background:#fff;border:1px solid #cddbdd;border-radius:8px;padding:10px 13px;color:#243e48}
+button,select,summary{cursor:pointer}button:hover,a:hover{background:#e9f5ef}button[aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}
+button b{margin-left:9px;font-variant-numeric:tabular-nums}
+.panel{background:#fff;border:1px solid var(--line);border-radius:13px;overflow:hidden}
+.filters{gap:12px;padding:17px 20px;flex-wrap:wrap}input{flex:1;min-width:min(100%,235px)}select{max-width:100%}
+.bar{justify-content:space-between;padding:9px 21px;background:#f6f9f9;border-block:1px solid var(--line);font-size:13px;color:var(--dim)}
+article{display:grid;grid-template-columns:minmax(240px,1.6fr) minmax(155px,1fr) minmax(138px,.85fr) auto;gap:21px;align-items:center;padding:19px 21px}
+article+article{border-top:1px solid var(--line)}article>*{overflow-wrap:anywhere}article:hover{background:#fcfdfd}
+.firm{gap:14px}.logo{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:12px;font-size:14px;font-weight:700;letter-spacing:.3px}
+.company{font-size:14px;font-weight:500;color:#455f68}.label{display:inline-block;margin:5px 5px 0 0;background:#edf3f5;color:#3b5969;font-size:12px;font-weight:500;border-radius:5px;padding:2px 7px}
+.local{background:#def3e9;color:#155945}.warn{color:#925811;background:#fff1da}small{display:block;margin-top:3px}
+a{color:var(--green);text-decoration:none;font-weight:600;white-space:nowrap}article a{border:1px solid #bdd9d2;border-radius:8px;padding:8px 14px}
+#more{display:block;margin:20px auto}#more[hidden]{display:none}
+details{margin-top:20px;border:1px solid var(--line);border-radius:10px;background:white;padding:14px 20px}
+summary{font-weight:600}#boards>div{display:flex;justify-content:space-between;gap:14px;border-top:1px solid var(--line);padding:10px 0;flex-wrap:wrap}
+#boards{margin-top:12px;font-size:14px}footer{margin-top:22px}.empty{padding:36px 22px;text-align:center}
+@media(max-width:870px){article{grid-template-columns:1fr 1fr;gap:10px}.firm{grid-column:1/-1}.logo{display:none}article a{justify-self:start}main,header>div{padding-inline:16px}.filters>*{flex:1 1 100%}.split{align-items:flex-start;flex-direction:column}nav button{font-size:14px}}
+</style>
+</head>
+<body>
+<header><div><div class="brand">
+<svg viewBox="0 0 42 42" width="39" height="39" fill="none" stroke="#7ee6c3" stroke-width="1.7" aria-hidden="true">
+<circle cx="21" cy="21" r="18"/><circle cx="21" cy="21" r="11" opacity=".55"/><path d="M21 21L34 8A18 18 0 0 0 21 3Z" fill="#7ee6c3" opacity=".45"/><path d="M21 21L34 8"/><circle cx="21" cy="21" r="2.5" fill="#7ee6c3"/><circle cx="13" cy="29" r="2" fill="#7ee6c3"/></svg>
+Internship Radar</div><span id="time"></span></div></header>
+<main>
+<div class="split"><div><h1 id="title">Internship matches</h1><p>U.S. engineering internships and co-ops across all terms</p></div><span class="hint" id="count"></span></div>
+<div id="status" role="status"></div>
+<nav id="tabs" aria-label="Quick filters"></nav>
+<div class="panel">
+<div class="filters">
+<input id="q" type="search" aria-label="Search jobs" placeholder="Search roles, employers or locations">
+<select id="area" aria-label="Field"><option value="">All fields</option></select>
+<select id="term" aria-label="Term"><option value="">All terms</option></select>
+<select id="sort" aria-label="Sort"><option value="priority">Priority first</option><option value="new">Newest discoveries</option><option value="date">Latest source dates</option></select>
+</div>
+<div class="bar"><span id="results" aria-live="polite"></span><span id="source"></span></div>
+<div id="list"></div>
+<button id="more">Show more</button>
+</div>
+<details id="diagnostics"><summary id="health">Sources</summary><div id="boards"></div></details>
+<footer class="hint">Check requirements and availability on the employer’s site. Source dates can differ from when an opening first appeared.
+Feed data from <a href="https://github.com/SimplifyJobs/Summer2027-Internships" target="_blank" rel="noopener noreferrer">Simplify &amp; Pitt CSC</a>.</footer>
+</main>
+<script>
+const data=/*RADAR_DATA*/;
+const $=id=>document.getElementById(id);
+const el=(tag,txt,cls)=>{const node=document.createElement(tag);node.textContent=txt;if(cls)node.className=cls;return node};
+const date=(v,full=false)=>v ? new Date(v).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',...(full?{hour:'numeric',minute:'2-digit'}:{timeZone:'UTC'})}) : 'Never';
+const jobs=data.jobs;
+const failed=data.sources.filter(s=>s.problem);
+const ok=data.sources.filter(s=>s.good && !s.failures);
+const pending=jobs.filter(j=>j.pending).length;
+$('time').textContent=(data.sample?'Snapshot from ':'Last check ')+date(data.lastScan,true);
+$('count').textContent=new Set(jobs.map(j=>j.company)).size+' employers  ·  '+jobs.length+' matches';
+if(data.sample){
+  $('title').textContent='Internship preview';
+  $('status').textContent='This snapshot includes listings the public feed marked active. Check eligibility and availability on the employer’s site. Run Start-Radar.cmd for live alerts.';
+  $('diagnostics').hidden=true;
+  $('sort').options[1].textContent='Newest feed entries';
+}else{
+  $('status').textContent=(data.live?'Last scan':'Saved scan')+'  ·  '+ok.length+' of '+data.sources.length+' sources responding'+(failed.length?'  ·  '+failed.length+' with warnings. See source details below.':'')+(pending?'  ·  '+pending+' alerts waiting':'');
+  if(!ok.length) $('status').textContent='No sources responded. Check the internet connection and source details. Previously saved matches may be outdated.';
+  if(data.live && Date.now()-data.lastScan>900000) $('status').textContent+='  ·  Last scan is over 15 minutes old. Check the monitor window.';
+  if(!ok.length || failed.length || pending || (data.live && Date.now()-data.lastScan>900000)) $('status').className='caution';
+  $('health').textContent='Source details ('+data.sources.length+')';
+  for(const s of data.sources.sort((a,b)=>Number(!!b.problem)-Number(!!a.problem))){
+    const row=el('div','');row.append(el('strong',s.label),el('span',s.problem || 'Last successful check '+date(s.good,true),s.problem?'warn':'hint'));$('boards').append(row);
+  }
+}
+const groups=[['All matches',()=>true],['VA · DC · MD',j=>j.nearby],['Remote',j=>j.remote],['Employer boards',j=>j.source!=='Simplify'],['First-year signals',j=>j.early]];
+if(data.sample)groups.splice(3,1);
+for(const area of [...new Set(jobs.map(j=>j.area))].sort())$('area').add(new Option(area,area));
+for(const term of new Set([data.preferred,...jobs.flatMap(j=>j.term.split(' / ')).sort()])) $('term').add(new Option(term,term));
+let group=0,limit=40;
+const controls=['q','term','area','sort'];
+try{
+  const saved=JSON.parse(sessionStorage.getItem('radar:'+location.pathname));
+  if(saved){for(const id of controls)if(id==='q'||[...$(id).options].some(o=>o.value===saved[id]))$(id).value=saved[id];group=groups[saved.group]?saved.group:0}
+}catch{}
+groups.forEach(([label,predicate],i)=>{
+  const button=el('button',label);
+  button.append(el('b',jobs.filter(predicate).length));
+  button.onclick=()=>{group=i;limit=40;draw()};$('tabs').append(button);
+});
+const colors=[['#dff1ef','#155646'],['#e3ebfa','#2b5286'],['#f0e9f7','#623b77'],['#f9eddc','#7e5113']];
+function row(job){
+  const item=el('article',''),firm=el('div','','firm'),title=el('div','');
+  const logo=el('div',job.company.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase(),'logo');
+  [logo.style.background,logo.style.color]=colors[job.company.charCodeAt(0)%colors.length];
+  title.append(el('h2',job.title),el('div',job.company,'company'),el('span',job.area,'label'));
+  if(job.early)title.append(el('span','First-year signal','label local'));
+  if(job.stale || job.missing)title.append(el('span',job.missing?'May have closed':'Check source','label warn'));
+  firm.append(logo,title);
+  const where=el('div',job.locations.slice(0,3).join(' / ')||'Location unspecified');
+  if(job.locations.length>3){where.append(el('small','+'+(job.locations.length-3)+' more'));where.title=job.locations.join(' / ')}
+  where.append(el('small',job.term));
+  if(job.nearby)where.append(el('span','VA · DC · MD','label local'));
+  if(job.remote)where.append(el('span','Remote','label local'));
+  const when=el('div',job.source==='Simplify'?'Simplify feed':'Employer board');
+  if(job.posted)when.append(el('small',job.dateLabel+' '+date(job.posted)));
+  if(!data.sample)when.append(el('small','Detected '+date(job.seen,true)));
+  if(job.flags.length)when.append(el('small',job.flags.join(' · ')));
+  const link=el('a','View job ↗');link.href=job.url;link.target='_blank';link.rel='noopener noreferrer';link.setAttribute('aria-label','View '+job.title+' at '+job.company);
+  item.append(firm,where,when,link);
+  return item;
+}
+function draw(){
+  const state=Object.fromEntries(controls.map(k=>[k,$(k).value]));
+  try{sessionStorage.setItem('radar:'+location.pathname,JSON.stringify({...state,group}))}catch{}
+  [...$('tabs').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===group));
+  const search=state.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const rows=jobs.filter(j=>groups[group][1](j)&&(!state.area || j.area===state.area)&&(!state.term || j.term.split(' / ').includes(state.term)|| (state.term===data.preferred&&j.preferred))&&search.every(w=>[j.company,j.title,j.area,...j.locations].join(' ').toLowerCase().includes(w)));
+  const byDate=j=>Date.parse(j.posted)||0;
+  rows.sort((a,b)=> (state.sort==='priority' ? b.priority-a.priority : 0) || (state.sort==='date'||data.sample ? byDate(b)-byDate(a) : b.seen-a.seen) || byDate(b)-byDate(a) || a.company.localeCompare(b.company));
+  $('results').textContent=Math.min(limit,rows.length)+' of '+rows.length+' roles';
+  $('source').textContent=data.sample?'Feed snapshot':'Local history';
+  $('list').replaceChildren(...rows.slice(0,limit).map(row));
+  if(!rows.length)$('list').append(el('p',jobs.length?'No results. Try another region or clear the filters.':'No matches yet. Check the source details below.','empty'));
+  $('more').hidden=rows.length<=limit;
+}
+for(const id of controls)$(id).oninput=()=>{limit=40;draw()};
+$('more').onclick=()=>{limit+=40;draw()};draw();
+if(data.live)setInterval(()=>{if(!document.hidden&&document.activeElement===document.body&&scrollY<50)location.reload()},120000);
+</script>
+</body>
+</html>

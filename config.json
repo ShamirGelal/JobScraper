@@ -1,0 +1,76 @@
+{
+  "graduation": "2029-05",
+  "preferredTerm": "Summer 2027",
+  "classYear": 1,
+  "boardMinutes": 5,
+  "discoveredMinutes": 20,
+  "feedMinutes": 30,
+  "autoBoardLimit": 75,
+  "firecrawlBoardLimit": 15,
+  "firecrawl": {
+    "enabled": false,
+    "resultsPerQuery": 10,
+    "queries": [
+      "\"software engineering intern\" (\"Virginia\" OR \"Maryland\" OR \"Washington DC\")",
+      "(\"firmware intern\" OR \"embedded systems intern\" OR \"electrical engineering intern\") \"United States\"",
+      "(\"robotics intern\" OR \"machine learning intern\") \"United States\"",
+      "(\"freshman\" OR \"sophomore\") \"software engineering internship\" \"2027\""
+    ]
+  },
+  "boards": {
+    "greenhouse": {
+      "appian": "Appian",
+      "twosixtechnologies": "Two Six Technologies",
+      "thenuclearcompany": "The Nuclear Company",
+      "bti36021": "BTI360",
+      "darkwolfsolutions": "Dark Wolf Solutions",
+      "scoutspace": "Scout Space",
+      "capitaltg": "Capital Technology Group",
+      "devtechnology": "Dev Technology Group",
+      "xometry": "Xometry",
+      "torcrobotics": "Torc Robotics",
+      "sparksoftcorporation": "Sparksoft",
+      "attainpartners": "Attain Partners",
+      "andurilindustries": "Anduril",
+      "janestreet": "Jane Street",
+      "cloudflare": "Cloudflare",
+      "figma": "Figma",
+      "affirm": "Affirm",
+      "robinhood": "Robinhood",
+      "scaleai": "Scale AI",
+      "astranis": "Astranis",
+      "samsungsemiconductor": "Samsung Semiconductor",
+      "samsungresearchamericainternship": "Samsung Research America",
+      "lightmatter": "Lightmatter",
+      "planetlabs": "Planet Labs",
+      "doordashusa": "DoorDash",
+      "duolingounirecruitment": "Duolingo",
+      "verkada": "Verkada",
+      "drweng": "DRW",
+      "togetherai": "Together AI",
+      "figureai": "Figure"
+    },
+    "lever": {
+      "palantir": "Palantir",
+      "zoox": "Zoox",
+      "tri": "Toyota Research Institute",
+      "CesiumAstro": "CesiumAstro",
+      "clearedge": "ClearEdge"
+    },
+    "ashby": {
+      "overviewenergy": "Overview Energy",
+      "shield": "Shield AI",
+      "skydio": "Skydio",
+      "snowflake": "Snowflake",
+      "notion": "Notion",
+      "reliable-robotics": "Reliable Robotics",
+      "quadric": "Quadric",
+      "cobot": "Collaborative Robotics",
+      "aurora-operations-inc": "Aurora Innovation",
+      "rivianvw.tech": "Rivian and Volkswagen Group Technologies"
+    }
+  },
+  "extraTitlePhrases": [],
+  "ignoreTitlePhrases": [],
+  "blockedBoards": []
+}
