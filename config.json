@@ -55,7 +55,12 @@
       "zoox": "Zoox",
       "tri": "Toyota Research Institute",
       "CesiumAstro": "CesiumAstro",
-      "clearedge": "ClearEdge"
+      "clearedge": "ClearEdge",
+      "cirrus": "Cirrus Logic",
+      "SimbeRobotics": "Simbe Robotics",
+      "multiplylabs": "Multiply Labs",
+      "veeva": "Veeva Systems",
+      "hermeus": "Hermeus"
     },
     "ashby": {
       "overviewenergy": "Overview Energy",
@@ -67,7 +72,53 @@
       "quadric": "Quadric",
       "cobot": "Collaborative Robotics",
       "aurora-operations-inc": "Aurora Innovation",
-      "rivianvw.tech": "Rivian and Volkswagen Group Technologies"
+      "rivianvw.tech": "Rivian and Volkswagen Group Technologies",
+      "atomicsemi": "Atomic Semi",
+      "1x": "1X",
+      "qumulo": "Qumulo",
+      "ramp": "Ramp",
+      "reflect-orbital": "Reflect Orbital",
+      "base-power": "Base Power",
+      "bedrock-robotics": "Bedrock Robotics",
+      "gecko-robotics": "Gecko Robotics",
+      "exa": "Exa",
+      "mach9": "Mach9"
+    },
+    "workday": {
+      "icf.wd5.myworkdayjobs.com/icfexternal_career_site": "ICF International",
+      "caci.wd1.myworkdayjobs.com/external": "CACI",
+      "bah.wd1.myworkdayjobs.com/bah_jobs": "Booz Allen",
+      "gdit.wd5.myworkdayjobs.com/gdit_earlytalent": "General Dynamics Information Technology",
+      "fanniemae.wd1.myworkdayjobs.com/FannieMaeCareers": "Fannie Mae",
+      "parsons.wd5.myworkdayjobs.com/search": "Parsons",
+      "moog.wd5.myworkdayjobs.com/moog_external_career_site": "Moog"
+    },
+    "oracle": {
+      "jpmc.fa.oraclecloud.com/CX_1001": "JPMorgan Chase",
+      "hctz.fa.us2.oraclecloud.com/CX_1001": "onsemi",
+      "edbz.fa.us2.oraclecloud.com/CX": "Texas Instruments",
+      "egud.fa.us2.oraclecloud.com/CX_1": "AutoZone",
+      "ebwh.fa.us2.oraclecloud.com/CX_1": "Macy's",
+      "edix.fa.us2.oraclecloud.com/CX_1": "Corsair",
+      "fa-etbx-saasfaprod1.fa.ocs.oraclecloud.com/nfcu": "Navy Federal"
+    },
+    "icims": {
+      "careers-peraton.icims.com": "Peraton",
+      "careers-gdms.icims.com": "General Dynamics Mission Systems",
+      "careers-sig.icims.com": "Susquehanna",
+      "careers-simventions.icims.com": "SimVentions",
+      "careers-framatome.icims.com": "Framatome",
+      "uscareers-idemia.icims.com": "IDEMIA",
+      "careers-ice.icims.com": "Intercontinental Exchange"
+    },
+    "smartrecruiters": {
+      "AristaNetworks": "Arista Networks",
+      "BoschGroup": "Bosch",
+      "LLNL": "Lawrence Livermore National Laboratory",
+      "WesternDigital": "Western Digital",
+      "AbbVie": "AbbVie",
+      "Intuitive": "Intuitive Surgical",
+      "Wabtec": "Wabtec"
     }
   },
   "extraTitlePhrases": [],

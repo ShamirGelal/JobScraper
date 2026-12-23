@@ -1,0 +1,52 @@
+import {readFileSync,writeFileSync,appendFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+import {harvest} from '../src/providers/index.js';
+import {request} from '../src/http.js';
+import {safeURL,boardId} from '../src/identity.js';
+
+export function configured(config) {
+  return Object.entries(config.boards).flatMap(([kind,items])=>Object.entries(items)
+    .map(([slug,company])=>({kind,slug,company}))).filter(b=>!config.blockedBoards.includes(boardId(b)));
+}
+
+// Strict live probe. Require a nonempty, parsed employer board and one real
+// posting with a description and application link. Never print the payload.
+export async function probe(boards,get=request) {
+  const results=[], queue=[...boards];
+  async function worker(){
+    while(queue.length) {
+      const b=queue.shift(), start=Date.now();
+      const status={id:boardId(b),provider:b.kind,company:b.company,ok:false};
+      try {
+        const result=await harvest(b,get,{sample:true,budget:1});
+        status.listed=result.listed;
+        const j=result.jobs[0];
+        if(!j) throw Error('Empty result');
+        if(!j.title||!j.externalId||!safeURL(j.applicationUrl)||!j.description?.trim()) throw Error('Missing job fields');
+        status.ok=true;
+      } catch(e) {
+        status.error=(e.status?'HTTP '+e.status:e.cause?.code||e.name==='SyntaxError' && 'Invalid JSON'||e.message).slice(0,110);
+      }
+      status.ms=Date.now()-start;
+      results.push(status);
+      console.log(JSON.stringify(status));
+    }
+  }
+  await Promise.all(Array.from({length:5},worker));
+  const successes=results.filter(r=>r.ok);
+  const employers=new Set(successes.map(r=>r.company.trim().toLowerCase())).size;
+  const providers={};
+  for(const r of results) providers[r.provider]=(providers[r.provider]||0)+Number(r.ok);
+  return {at:new Date().toISOString(),count:results.length,employers,providers,results};
+}
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
+  const config=JSON.parse(readFileSync('config.json','utf8'));
+  const report=await probe(configured(config));
+  const {results,...summary}=report;
+  console.log('LIVE_SUMMARY '+JSON.stringify(summary));
+  writeFileSync('live-summary.json',JSON.stringify(report,null,2));
+  if(process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+    '## Employer validation\n\n'+summary.employers+' distinct employers passed. Each required a normalized posting, a description and an HTTPS link.\n\n'+
+    Object.entries(summary.providers).map(([k,n])=>'- '+k+' — '+n).join('\n')+'\n');
+  if(report.employers<50 || Object.values(report.providers).some(n=>!n)) process.exitCode=1;
+}

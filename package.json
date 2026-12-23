@@ -4,12 +4,15 @@
   "description": "Windows internship alerts from public employer boards and Simplify",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "start": "node src/cli.js watch",
     "scan": "node src/cli.js once",
     "status": "node src/cli.js status",
     "notify": "node src/cli.js notify",
-    "test": "node --test --test-isolation=none"
+    "test": "node --test --test-isolation=none",
+    "validate:live": "node scripts/validate.js"
   }
 }
