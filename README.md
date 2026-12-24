@@ -1,5 +1,7 @@
 # Internship Radar
 
+[Phase 2 checklist and live evidence](docs/PHASE2.md) · [Seven-day evaluation](https://github.com/ShamirGelal/JobScraper/actions/runs/51432760409)
+
 Get a Windows desktop alert when a watched employer publishes a matching U.S. internship. Search a local dashboard, filter VA, DC, MD and remote opportunities, and go straight to the posting. The project never submits applications.
 
 ## Start on Windows
@@ -23,6 +25,9 @@ Run these commands from the project directory in PowerShell.
 | `npm run notify` | Send one local test alert without fetching jobs |
 | `npm run scan` | Run one scan, respecting failure backoff and the Firecrawl schedule |
 | `npm run status` | Inspect source errors, pending notifications and saved matches |
+| `npm run boards -- list` | List known boards, state, interval, latest success and errors |
+| `npm run validate:live` | Test each configured public board, requiring 50 employers and at least one success per configured platform |
+| `npm run validate:recovery` | Check Workday and iCIMS feed coverage plus real employer descriptions on custom sites |
 | `npm test` | Run offline tests, including source fixtures, eligibility, retries and restart behavior |
 
 Run only one monitoring or scanning process for each project folder. To update preferences, stop the monitor, edit **config.json** and restart. The next successful poll applies the changes.
@@ -31,14 +36,46 @@ Run only one monitoring or scanning process for each project folder. To update p
 
 | Source | Default interval | Purpose |
 | --- | --- | --- |
-| 45 configured employers | 5 minutes | Priority boards on Greenhouse, Lever and Ashby |
+| 96 configured employers | 5 minutes | Seven hiring platforms with longer waits after errors |
 | Up to 75 additional employers | 20 minutes | Direct boards discovered through relevant internship links in the feed |
 | [Simplify and Pitt CSC](https://github.com/SimplifyJobs/Summer2027-Internships) | 30 minutes | Wider U.S. coverage including other hiring platforms, subject to feed delays |
 | [Firecrawl search](https://docs.firecrawl.dev/features/search) | Daily, optional | Look for additional supported employer boards, up to 15 monitored at once |
 
 These are polling targets. Network delays, long responses, throttling, retries and the 30-second scheduler can add time. An employer can change platforms or close a listing between checks. An aggregate feed can lag publication or retain a closed listing. No crawler can guarantee nationwide coverage or the exact instant every job opens.
 
-The employer integrations use [Greenhouse](https://developers.greenhouse.io/job-board.html), [Lever](https://github.com/lever/postings-api) and [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api). The crawler requests public job data and follows supported board links. It does not sign into job sites. It reads the public feed across all available terms, including jobs outside these three platforms. A listing on another hiring system is visible only if the feed includes it. Check the source repository and season when recruiting rolls to the next year.
+The employer integrations use [Greenhouse](https://developers.greenhouse.io/job-board.html), [Lever](https://github.com/lever/postings-api), [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api), Workday, Oracle Cloud, iCIMS and SmartRecruiters. The crawler requests public job data and follows supported board links. It does not sign into job sites. It reads the public feed across all available terms, including jobs outside these seven platforms. For feed-only employers in `customHosts`, the crawler also reads public JobPosting metadata or a complete job description section from the page. Check the source repository and season when recruiting rolls to the next year.
+
+## Company registry
+
+Use the board ID from the first column of `npm run boards -- list`. IDs are lowercase. Keep the original case of a site when adding it.
+
+```powershell
+npm run boards -- add greenhouse appian "Appian" 5
+npm run boards -- disable greenhouse:appian
+npm run boards -- enable greenhouse:appian
+```
+
+The registry seeds from `config.json` and saves manual intervals and disabled boards in SQLite. Manual settings override seeds. A disabled employer can still appear in the public feed. Restart the watcher after editing the configuration.
+
+| Provider | Example slug |
+| --- | --- |
+| greenhouse | `appian` |
+| lever | `palantir` |
+| ashby | `ramp` |
+| workday | `wd1.myworkdaysite.com/recruiting/rlicorp/RLI_Corp_Careers` or `icf.wd5.myworkdayjobs.com/ICFExternal_Career_Site` |
+| oracle | `edix.fa.us2.oraclecloud.com/CX_1` |
+| icims | `careers-gdms.icims.com` or `careers.jhuapl.edu` |
+| smartrecruiters | `LLNL` |
+
+The app recognizes standard iCIMS boards, Jibe career portals and an explicit list of branded hosts in `src/identity.js`. It waits at least five seconds between requests to each branded iCIMS site. A feed link can still appear when a direct check fails. **Verify link** means that the employer or platform could not be reached. The link may be unavailable or out of date. The monitor preserves the last successful inventory and automatically retries failed sources.
+
+## Storage and profiles
+
+Close the Phase 1 watcher before upgrading. Make a backup of the closed `.radar/radar.sqlite` before the first Phase 2 scan. The migration keeps the previous jobs table, known opening dates and unsent alerts. To return to Phase 1, restore the backup with the monitor stopped.
+
+Collection stores student postings and full available descriptions before applying profile rules. A direct board may require several polls to fill all details. The default `detailBudget` is 12 detail requests per board per sweep. Missing descriptions are marked for review and remain eligible for retry. A public feed link may have no description. Missing pay, publication time and remote status remain unknown.
+
+`Store.catalog()` returns shared records including first and last detection times. `Store.listings(profile)` reads that profile's results without the descriptions. Additional profiles can be defined under `profiles` in the configuration, for example `{"second":{"graduation":"2028-05","classYear":2}}`. Only the default profile sends Windows alerts. Use fictitious profiles in public commits. Résumé upload and account management remain future work.
 
 ## Tune the search
 
@@ -50,9 +87,11 @@ The matcher uses title keywords for software, AI and machine learning, embedded 
 - Add terms to `extraTitlePhrases` or `ignoreTitlePhrases`. Ordinary jobs still need an internship signal.
 - To prioritize an employer, add its board slug and display name inside the relevant provider in `boards`. For a URL such as `https://job-boards.greenhouse.io/appian/jobs/8041237`, the slug is `appian`. Keep existing entries and valid JSON commas.
 - Exclude a board from direct polling with an entry like `"greenhouse:appian"` in `blockedBoards`. Its jobs can still appear through the broader feed.
-- Adjust the three intervals and discovery limits for your bandwidth and the providers' published terms. The crawler uses four workers. It backs off failing sources and honors Retry-After.
+- Adjust the three intervals and discovery limits for your bandwidth and the providers' published terms. The crawler uses four board workers. It backs off failing sources and honors Retry-After.
 
 ## Optional Firecrawl discovery
+
+The default run needs no key. Custom career pages use public JSON-LD and HTML first. Optional HTML rendering requires both Firecrawl to be enabled and a positive `firecrawl.customDetailBudget`. It defaults to zero. The top-level `customDetailBudget` limits public page requests per feed poll. It defaults to six. New leads take priority over retries. Only approved hostnames in `customHosts` are eligible.
 
 1. Copy **.env.example** to **.env** and put your own API key in `FIRECRAWL_API_KEY`. Keep the key private. This project may reside in a synced folder, so an environment variable is another option.
 2. Set `firecrawl.enabled` to `true` in **config.json**. Review the four queries and the results limit. Each query runs on its own daily schedule and may consume credits.
@@ -61,8 +100,8 @@ The matcher uses title keywords for software, AI and machine learning, embedded 
 ## Reliability and troubleshooting
 
 - **Timing.** The dashboard separates detection time from feed dates and employer publication dates. Greenhouse modification time is used for description caching only. Ashby supplies the last publication date. Lever may have no publication date. Source calendar dates are in UTC and detection times use your computer's time zone.
-- **Identity.** SQLite tracks stable posting identifiers where available, with normalized URLs as a fallback. The same posting seen through a feed and a board should yield one alert. Different job IDs can produce separate alerts for identical titles. Reposts under the same ID need two successful absent snapshots before a new alert. Failed scans preserve the previous snapshot.
+- **Identity.** SQLite tracks stable posting identifiers where available, with normalized URLs as a fallback. Shared Workday and tenant-specific URLs, or a feed and a direct board, should yield one alert for the same posting. Different job IDs can produce separate alerts for identical titles. Reposts under the same ID need two successful absent snapshots before a new alert. Failed scans preserve the previous snapshot.
 - **Delivery.** Windows notifications use the PowerShell app identity. A small clickable desktop popup is the fallback if the toast service is unavailable. A delivery error stays queued for retry. Windows notification settings can suppress a toast after accepting it. Closing the monitor during delivery can cause a repeat. Use the dashboard as the persistent record.
 - **Network failures.** If all sources report ENOTFOUND, check DNS or the network from the Windows session running the project. A failed first scan creates no baseline. A 404 often indicates a retired board slug. See **Source details** for individual failures. The monitor retries automatically. A one-time scan returns a nonzero exit code on a failed source or undelivered alert.
-- **Storage.** The SQLite database and local HTML live under **.radar/**. Do not run two copies against the same synced database. Your sync provider may copy this folder. The app does not upload a résumé. Only the optional search queries go to Firecrawl.
-- **Project layout.** Source adapters live in **src/sources.js**, matching rules in **src/match.js**, polling in **src/scan.js**, persistence in **src/store.js**, Windows delivery in **src/notify.js** and **src/notify.ps1**, and rendering in **src/dashboard.js** and **src/dashboard.html**.
+- **Storage.** The SQLite database and local HTML live under **.radar/**. Do not run two copies against the same synced database. Your sync provider may copy this folder. The app does not upload a résumé. Optional searches and explicitly budgeted custom job URLs go to Firecrawl.
+- **Project layout.** Board adapters live in **src/providers/** and feed discovery in **src/sources.js**, matching rules in **src/match.js**, polling in **src/scan.js**, persistence in **src/store.js**, Windows delivery in **src/notify.js** and **src/notify.ps1**, and rendering in **src/dashboard.js** and **src/dashboard.html**.
