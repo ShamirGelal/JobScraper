@@ -8,8 +8,10 @@ const hosts = new Map([
 // *.icims.com. Never infer a trusted hostname from an arbitrary ?icims=1 URL.
 export const brandedICIMS=host=>[
   'careers.jhuapl.edu','jobs.keysight.com','careers.garmin.com',
-  'careers.rivian.com','careers.docusign.com','careers.medpace.com'
-].includes(host);
+  'careers.rivian.com','careers.docusign.com','careers.medpace.com',
+  'careers.noblis.org','careers.gov2x.com','careers.lutron.com','jobs.constellationenergy.com',
+  'careers.pnnl.gov','careers.pplweb.com'
+].includes(host) || /^[a-z0-9-]+\.jibeapply\.com$/.test(host);
 
 export function safeURL(raw) {
   try {
@@ -19,7 +21,7 @@ export function safeURL(raw) {
 }
 
 const patterns = {
-  workday:/^[\w-]+\.wd\d+\.myworkdayjobs\.com\/[\w.-]+$/i,
+  workday:/^(?:[\w-]+\.wd\d+\.myworkdayjobs\.com|wd\d+\.myworkdaysite\.com\/recruiting\/[\w-]+)\/[\w.-]+$/i,
   oracle:/^[a-z0-9-]+\.fa(?:\.[a-z0-9-]+)?\.oraclecloud\.com\/[\w.-]+$/i,
   icims:/^[a-z0-9-]+\.icims\.com$/i
 };
@@ -35,7 +37,12 @@ export function boardFromURL(raw, company) {
   if(!u) return null;
   const host=u.hostname, parts=u.pathname.slice(1).split('/');
   let kind=hosts.get(host), slug=parts[0];
-  if(host.endsWith('.myworkdayjobs.com')) {
+  if(host.endsWith('.myworkdaysite.com')) {
+    const path=parts[0]==='recruiting'?parts:parts.slice(1);
+    if(path[0]!=='recruiting'||!path[1]||!path[2]) return null;
+    kind='workday';
+    slug=host+'/'+path.slice(0,3).join('/');
+  } else if(host.endsWith('.myworkdayjobs.com')) {
     kind='workday';
     slug=host+'/'+(/^[a-z]{2}-[A-Z]{2}$/.test(parts[0])?parts[1]:parts[0]);
   } else if(host.endsWith('.oraclecloud.com')) {
@@ -66,7 +73,13 @@ export function jobKey(raw) {
     if(board.kind==='icims') native=u.pathname.match(/\/jobs\/(\d+)/i)?.[1];
     if(board.kind==='oracle') native=u.pathname.match(/\/job\/([^/]+)/i)?.[1];
     if(board.kind==='smartrecruiters') native=id[1]?.match(/^(\d+)(?:-|$)/)?.[1] || id[1];
-    if(board.kind==='workday') native=u.pathname.match(/\/job\/.*_([^/]+)\/?$/i)?.[1];
+    if(board.kind==='workday') {
+      native=u.pathname.match(/\/job\/.*_([^/]+)(?:\/apply)?\/?$/i)?.[1];
+      if(native && u.hostname.endsWith('.myworkdaysite.com')) {
+        const [cluster,,tenant,site]=board.slug.split('/');
+        return 'workday:'+tenant.toLowerCase()+'.'+cluster.split('.')[0]+'.myworkdayjobs.com/'+site.toLowerCase()+':'+native.toLowerCase();
+      }
+    }
     if(native) return boardId(board)+':'+native.toLowerCase();
   }
   if(!u.hash.startsWith('#/')) u.hash='';

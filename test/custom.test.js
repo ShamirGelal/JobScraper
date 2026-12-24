@@ -28,6 +28,25 @@ test('custom HTML follows only bounded same-origin public GET redirects',async()
 const html='<script type="application/ld+json">'+JSON.stringify({'@type':'JobPosting',
   description:'<p>Requirements</p><p>Expected graduation 2029</p>',datePosted:'2026-12-22'})+'</script>';
 
+test('prefer the full job body over short metadata, reject unrelated and commented HTML',()=>{
+  const text='Design circuits and write firmware. '.repeat(9);
+  const full='<section itemprop="description"><div>'+text+'</div></section>';
+  assert.equal(postingDetails(html+full).description,text.trim());
+  assert.equal(postingDetails('<!--'+full+'-->'),null);
+  const graph={'@graph':[{'@type':'JobPosting',description:{}},
+    {'@type':'https://schema.org/JobPosting',description:text,jobLocation:[null,{address:'Reston, VA'}]}]};
+  const details=postingDetails('<script type="application/ld+json">'+JSON.stringify(graph)+';</script>');
+  assert.deepEqual(details.locations,['Reston, VA']);
+  assert.equal(details.description,text.trim());
+});
+
+test('new public leads receive the limited detail budget before older leads',async()=>{
+  const jobs=ingestFeed([{...row,date_posted:100},{...row,url:row.url+'b',date_posted:200}]);
+  const data=await enrichFeed(jobs,{...cfg,customDetailBudget:1},async()=>html,new Map(),1000);
+  assert.equal(data.jobs[0].description,null);
+  assert.ok(data.jobs[1].description);
+});
+
 test('custom employer enrichment uses an explicit host allowlist, caches complete descriptions and never pays by default',async()=>{
   const input=[row,{...row,url:'https://other.example.com/jobs/2'}];
   const get=async url=>{assert.equal(url,row.url);return html;};

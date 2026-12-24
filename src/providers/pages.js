@@ -10,6 +10,7 @@ export async function pages(load,{size,limit=100,identity}) {
     const data=await load(out.length,page);
     const rows=array(data.rows);
     if(data.total!=null) {
+      if(!['string','number'].includes(typeof data.total) || !/^\d+$/.test(String(data.total))) throw Error('Invalid result total');
       const count=Number(data.total);
       if(!Number.isSafeInteger(count)||count<0) throw Error('Invalid result total');
       if(expected===undefined) expected=count;

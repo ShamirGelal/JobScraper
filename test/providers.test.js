@@ -73,6 +73,44 @@ test('Oracle retains site, secondary locations, responsibilities and full qualif
   await assert.rejects(harvest(oracle,async()=>({items:[{SiteNumber:'CX_2',TotalJobsCount:0}]})),/Wrong Oracle/);
 });
 
+test('Workday rejects changing totals and never mistakes relative dates for publication times',async()=>{
+  await assert.rejects(harvest(workday,async (_,options)=>{
+    const {offset}=JSON.parse(options.body);
+    return {total:offset?3:2,jobPostings:[row(offset)]};
+  }),/changed/);
+  await assert.rejects(harvest(workday,async()=>({total:1,jobPostings:[{...row(1),externalPath:'/job/../bad'}]})),/path/);
+  const res=await harvest(workday,async(_,options)=>options?{total:1,jobPostings:[row(1)]}:
+    {jobPostingInfo:{title:'Software Engineering Intern',jobDescription:html,startDate:'2026-12-24'}});
+  assert.equal(res.jobs[0].postedAt,'2026-12-24T00:00:00.000Z');
+  assert.equal(res.jobs[0].precisePublication,false);
+  assert.equal(res.jobs[0].title,'Software Engineering Intern');
+});
+
+test('Workday shared recruiting URLs include the tenant and keep the original identity',async()=>{
+  const url='https://wd3.myworkdaysite.com/recruiting/magna/Magna/job/MI/Intern_R1';
+  const b=boardFromURL(url,'Example');
+  assert.equal(boardURL(b),'https://wd3.myworkdaysite.com/wday/cxs/magna/Magna/jobs');
+  assert.equal(jobKey(url),jobKey('https://magna.wd3.myworkdayjobs.com/Magna/job/MI/Intern_R1/apply'));
+  assert.equal(boardFromURL('https://wd3.myworkdaysite.com/recruiting/magna'),null);
+  const result=await harvest(b,async(url,opts)=>opts?{total:1,jobPostings:[row(1)]}:
+    {jobPostingInfo:{jobDescription:html}});
+  assert.equal(result.jobs[0].id,jobKey(url));
+});
+test('Workday sitemap only loads public details from its own board and rejects incomplete lists',async()=>{
+  const b=board('workday','avav.wd1.myworkdayjobs.com/avav');
+  const url='https://avav.wd1.myworkdayjobs.com/en-US/avav/job/CA/Software-Intern_R1';
+  const xml='<urlset><url><loc>'+url+'</loc></url><url><loc>https://elsewhere.test/job/Intern_R2</loc></url></urlset>';
+  const result=await harvest(b,async target=>{
+    if(target===boardURL(b)) return xml;
+    assert.equal(target,url);
+    return '<script type="application/ld+json">'+JSON.stringify({'@type':'JobPosting',title:'Software Intern (C++)',description:html})+'</script>';
+  });
+  assert.equal(result.jobs.length,1);
+  assert.equal(result.jobs[0].description,expected);
+  assert.equal(result.jobs[0].title,'Software Intern (C++)');
+  await assert.rejects(harvest(b,async()=>xml.slice(0,-10)),/complete/);
+});
+
 test('iCIMS reads HTML pagination and structured details, rejects interstitials',async()=>{
   const res=await harvest(icims,async url=>{
     if(!url.includes('/jobs/search')) return '<script type="application/ld+json">'+JSON.stringify({

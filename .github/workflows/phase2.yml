@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   tests:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
       cohort: ${{ steps.verify.outputs.cohort }}
@@ -20,8 +20,11 @@ jobs:
           package-manager-cache: false
       - run: npm test
         id: offline
+      - name: Check new Workday and iCIMS portals
+        if: contains(github.event.head_commit.message, '[expanded]')
+        run: node scripts/validate.js --expanded
       - name: Check public feed recovery and custom career sites
-        if: contains(github.event.head_commit.message, '[recovery]')
+        if: contains(github.event.head_commit.message, '[recovery]') || contains(github.event.head_commit.message, '[validate]')
         run: npm run validate:recovery
       - name: Validate public employer boards
         id: verify
@@ -58,7 +61,7 @@ jobs:
         env:
           COHORT: ${{ needs.tests.outputs.cohort }}
         run: node scripts/evaluation.js ${{ matrix.segment }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: phase2-${{ matrix.segment }}
@@ -80,12 +83,12 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: phase2-*
           merge-multiple: true
       - run: npm run evaluate:report
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: evaluation

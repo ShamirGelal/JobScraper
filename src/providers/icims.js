@@ -33,13 +33,13 @@ async function hostedJobs(b,get) {
   return searches(async term=>{
     const result=await pages(async (_,page)=>{
       const url=endpoint(b)+'?keywords='+term+'&lang=en-us&page='+(page+1);
-      const data=await get(url);
+      const data=await get(url,{redirects:2});
       if(!Array.isArray(data.jobs) || data.totalCount==null) {
         throw Error('Unrecognized iCIMS job list');
       }
       const rows=data.jobs.map(item=>{
         const j=item.data??item;
-        const id=String(j.req_id??j.slug??'');
+        const id=String(j.slug??j.req_id??'');
         if(!/^\d+$/.test(id)) throw Error('Invalid iCIMS requisition');
         return normalize(b,{externalId:id,title:j.title,url:'https://'+b.slug+'/jobs/'+id,
           locations:[j.full_location||j.location||[j.city,j.state,j.country].filter(Boolean).join(', ')],

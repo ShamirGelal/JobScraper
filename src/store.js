@@ -122,7 +122,7 @@ export class Store {
       const source=sources.get(r.source);
       if(!source) continue;
       const job=JSON.parse(r.data), feed=r.source==='simplify';
-      if(!r.missing && (prior.has(r.source)||(!feed && Date.parse(job.postedAt)>start))) alertable.add(r.id);
+      if(!r.missing && (prior.has(r.source)||(!feed && job.provider!=='workday' && Date.parse(job.postedAt)>start))) alertable.add(r.id);
       if(feed) {
         const b=boardFromURL(job.url);
         const owner=b && sources.get(boardId(b));

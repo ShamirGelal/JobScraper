@@ -2,29 +2,35 @@ import {plain,strings,timestamp} from '../normalize.js';
 import {safeURL,boardFromURL} from '../identity.js';
 
 export function structuredPosting(html) {
+  let partial=null;
   for(const [,script] of html.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
     let data;
-    try {data=JSON.parse(script);} catch {continue;}
-    const job=[data].flat().flatMap(d=>d?.['@graph']||[d]).find(d=>[d?.['@type']].flat().includes('JobPosting'));
-    if(!job) continue;
-    const locations=[job.jobLocation||[]].flat().map(l=>{
-      const a=l.address||{};
-      return strings([a.addressLocality,a.addressRegion,a.addressCountry?.name||a.addressCountry]).join(', ');
-    });
-    const salary=job.baseSalary?.value;
-    return {title:job.title,locations,description:plain(job.description),posted:job.datePosted,
-      type:[job.employmentType||[]].flat().join(' '),remote:job.jobLocationType==='TELECOMMUTE'?true:null,
-      salaryMin:salary?.minValue,salaryMax:salary?.maxValue,salaryUnit:salary?.unitText,currency:job.baseSalary?.currency};
+    try {data=JSON.parse(script.trim().replace(/;$/,''));} catch {continue;}
+    for(const job of [data].flat().flatMap(d=>d?.['@graph']||[d])) {
+      if(![job?.['@type']].flat().some(t=>/^(?:https?:\/\/schema\.org\/)?JobPosting$/i.test(t))) continue;
+      const locations=strings([job.jobLocation||[]].flat().map(l=>{
+        const a=l?.address||{};
+        if(typeof a==='string') return a;
+        return strings([a.addressLocality,a.addressRegion,a.addressCountry?.name||a.addressCountry]).join(', ');
+      }));
+      const salary=job.baseSalary?.value;
+      const entry={title:job.title,locations,description:typeof job.description==='string'?plain(job.description):'',
+        posted:job.datePosted,type:strings([job.employmentType||[]].flat()).join(' '),
+        remote:[job.jobLocationType].flat().includes('TELECOMMUTE')?true:null,
+        salaryMin:salary?.minValue,salaryMax:salary?.maxValue,salaryUnit:salary?.unitText,currency:job.baseSalary?.currency};
+      if(entry.description) return entry;
+      partial??=entry;
+    }
   }
-  return null;
+  return partial;
 }
 
 // Only extract a complete job description element. Marketing blurbs in meta
 // tags and generic page text are not a substitute for a posting body.
 export function postingDetails(html) {
   const structured=structuredPosting(html);
-  if(structured?.description) return structured;
-  const body=html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,'');
+  if(structured?.description?.length>=150) return structured;
+  const body=html.replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,'');
   const tags=/<(div|section|article|span)\b[^>]*(?:itemprop=["']description["']|(?:id|class)=["'][^"']*\b(?:job[-_]?description|job-details__description|job-description-body|jobdescriptioncontent|job-details-content|job-detail-description)\b[^"']*["'])[^>]*>/gi;
   for(const match of body.matchAll(tags)) {
     const token=new RegExp('<(/?)'+match[1]+'\\b[^>]*>','gi');
@@ -38,7 +44,7 @@ export function postingDetails(html) {
       break;
     }
   }
-  return null;
+  return structured?.description?structured:null;
 }
 
 // Only employer domains explicitly named in local configuration are eligible.
@@ -75,8 +81,9 @@ function apply(job,info,at) {
     job.dateLabel='Employer posting date';
   }
   if(info.locations?.length) job.locations=info.locations;
-  for(const key of ['salaryMin','salaryMax','salaryUnit','currency','remote'])
-    if(info[key]!=null) job[key]=info[key];
+  if(info.type) job.type=job.employmentType=info.type;
+  for(const key of ['salaryMin','salaryMax']) if(Number.isFinite(info[key])) job[key]=info[key];
+  for(const key of ['salaryUnit','currency','remote']) if(info[key]!=null) job[key]=info[key];
 }
 
 export async function enrichFeed(data,config,get,previous,now,apiKey) {
@@ -94,7 +101,7 @@ export async function enrichFeed(data,config,get,previous,now,apiKey) {
     j.retryAt=old?.retryAt||0;
     if(j.retryAt<=now) due.push(j);
   }
-  due.sort((a,b)=>a.attemptedAt-b.attemptedAt);
+  due.sort((a,b)=>a.attemptedAt-b.attemptedAt||(Date.parse(b.posted)||0)-(Date.parse(a.posted)||0));
   for(const j of due.slice(0,budget)) {
     j.attemptedAt=now;
     const useFirecrawl=paid>0;
