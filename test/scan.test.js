@@ -90,6 +90,24 @@ test('board and aggregate run at separate rates and Firecrawl stays opt-in',asyn
   assert.equal(s.hits.length,1);
   assert.match(s.hits[0],/api.ashbyhq.com/);
 });
+
+test('persistent DNS errors back off without deleting the last good inventory',async t=>{
+  const s=example(new Store(':memory:')); t.after(()=>s.db.close());
+  await s.run();
+  s.error=Object.assign(Error('Request failed'),{cause:{code:'ENOTFOUND'}});
+  await s.run();
+  const first=s.db.get('ashby:acme');
+  assert.equal(first.due-first.checked,300000);
+  await s.run();
+  const next=s.db.get('ashby:acme');
+  assert.equal(next.due-next.checked,600000);
+  assert.equal(s.db.catalog().length,1);
+  s.error=null;
+  s.clock=next.due;
+  await s.run();
+  assert.equal(s.db.get('ashby:acme').failures,0);
+  assert.equal(s.db.listings()[0].pending,0);
+});
 test('a new feed-only employer is reported after baseline',async t=>{
   const s=example(new Store(':memory:'));t.after(()=>s.db.close());
   await s.run();
@@ -105,6 +123,31 @@ test('a newer board suppresses an ineligible duplicate from the feed',async t=>{
   s.error=Error('offline');
   await s.run();
   assert.equal(s.db.listings().length,0);
+});
+
+test('flag feed leads during a provider outage and reconcile the same job without an extra alert',async t=>{
+  const db=new Store(':memory:'); t.after(()=>db.close());
+  const host='careers-gdms.icims.com';
+  const config={...cfg,boards:{icims:{[host]:'Example'}}};
+  const lead={...feed(item('A')),url:'https://'+host+'/jobs/100/job?mobile=true'};
+  let offline=true;
+  const get=async url=>{
+    if(url===feedURL) return [lead];
+    if(offline) throw Object.assign(Error('offline'),{cause:{code:'ENOTFOUND'}});
+    if(url.includes('/jobs/search')) return '<a href="/jobs/100/engineering/job">Software Intern A</a>';
+    return '<script type="application/ld+json">'+JSON.stringify({'@type':'JobPosting',description:'Build software.'})+'</script>';
+  };
+  await scan(db,config,{now:start,pace:0,get,log:noop});
+  assert.equal(db.listings()[0].source,'Simplify');
+  assert.match(db.listings()[0].flags[0],/iCIMS unreachable/);
+  offline=false;
+  await scan(db,config,{now:start+300000,pace:0,get,log:noop});
+  const jobs=db.listings();
+  assert.equal(jobs.length,1);
+  assert.equal(jobs[0].source,'icims');
+  assert.equal(jobs[0].pending,0);
+  assert.equal(jobs[0].flags.some(f=>f.includes('unreachable')),false);
+  assert.equal(db.catalog()[0].description,'Build software.');
 });
 test('discovery follows an employer before its next opening and fires for a new unlisted-in-feed role',async t=>{
   const db=new Store(':memory:');t.after(()=>db.close());

@@ -1,4 +1,4 @@
-import {postingDetails} from './custom.js';
+import {postingDetails,sections} from './custom.js';
 import {brandedICIMS} from '../identity.js';
 import {decode,normalize,plain} from '../normalize.js';
 import {pages,searches} from './pages.js';
@@ -71,6 +71,6 @@ export async function fetchDetails(b,j,get) {
   const html=await get(j.url+(brandedICIMS(b.slug)?'?lang=en-us':'?in_iframe=1'),{format:'text',redirects:2});
   const structured=postingDetails(html);
   if(structured?.description) return structured;
-  const blocks=[...html.matchAll(/<(?:div|section)\b[^>]*class=["'][^"']*iCIMS_Job(?:Content|Description|Section)[^"']*["'][^>]*>([\s\S]*?)<\/(?:div|section)>/gi)];
-  return {description:blocks.map(m=>plain(m[1])).join('\n')};
+  const tags=/<(div|section)\b[^>]*class=["'][^"']*iCIMS_Job(?:Content|Description|Section)\b[^"']*["'][^>]*>/gi;
+  return {description:[...sections(html,tags)].filter(Boolean).join('\n')};
 }

@@ -82,7 +82,7 @@ export class Store {
   failure(id,label,now,err,interval){
     const failures=this.get(id).failures+1;
     const offline=/^(ENOTFOUND|ENETUNREACH|EAI_AGAIN|ECONNRESET|ETIMEDOUT)$/.test(err.message);
-    const delay=Math.max(err.retryAfter||0,offline?Math.min(interval,300000):
+    const delay=Math.max(err.retryAfter||0,offline && failures===1?Math.min(interval,300000):
       Math.min(interval*2**Math.min(failures-1,8),Math.max(interval,21600000)));
     this.db.prepare("INSERT INTO sources VALUES (?,?,NULL,?,?,?,?,'{}') ON CONFLICT(id) DO UPDATE SET "+
       'checked=excluded.checked,due=excluded.due,failures=excluded.failures,problem=excluded.problem')
@@ -157,12 +157,23 @@ export class Store {
       active:r.closed===null,missing:!!r.missing,stale:!!r.failures,lastCheck:r.good}));
   }
   rematch(profile,config,now=Date.now(),openings=new Set()) {
+    const selected=this.registry().filter(r=>r.selected);
+    const failed=new Set(selected.filter(r=>r.failures).map(r=>r.id));
+    const unavailable=new Set(selected.map(r=>r.kind));
+    for(const r of selected) if(!r.failures) unavailable.delete(r.kind);
     const remove=this.db.prepare('DELETE FROM matches WHERE profile=? AND id=?');
     const save=this.db.prepare('INSERT INTO matches VALUES(?,?,?,?) ON CONFLICT(profile,id) DO UPDATE SET fit=excluded.fit WHERE matches.fit!=excluded.fit');
     for(const job of this.catalog()) {
       const fit=match(job,config,now);
-      if(fit) save.run(profile,job.id,JSON.stringify(fit),Number(openings.has(job.id)));
-      else remove.run(profile,job.id);
+      if(!fit) {remove.run(profile,job.id);continue;}
+      if(job.provider==='simplify') {
+        const board=boardFromURL(job.url);
+        if(board && (failed.has(boardId(board))||unavailable.has(board.kind))) {
+          const label=({icims:'iCIMS',workday:'Workday'})[board.kind]||'Employer board';
+          fit.flags.unshift(label+' unreachable. Verify link');
+        }
+      }
+      save.run(profile,job.id,JSON.stringify(fit),Number(openings.has(job.id)));
     }
   }
   listings(profile='default') {

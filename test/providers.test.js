@@ -97,19 +97,14 @@ test('Workday shared recruiting URLs include the tenant and keep the original id
     {jobPostingInfo:{jobDescription:html}});
   assert.equal(result.jobs[0].id,jobKey(url));
 });
-test('Workday sitemap only loads public details from its own board and rejects incomplete lists',async()=>{
+test('Workday never switches endpoints on throttling',async()=>{
   const b=board('workday','avav.wd1.myworkdayjobs.com/avav');
-  const url='https://avav.wd1.myworkdayjobs.com/en-US/avav/job/CA/Software-Intern_R1';
-  const xml='<urlset><url><loc>'+url+'</loc></url><url><loc>https://elsewhere.test/job/Intern_R2</loc></url></urlset>';
-  const result=await harvest(b,async target=>{
-    if(target===boardURL(b)) return xml;
-    assert.equal(target,url);
-    return '<script type="application/ld+json">'+JSON.stringify({'@type':'JobPosting',title:'Software Intern (C++)',description:html})+'</script>';
-  });
-  assert.equal(result.jobs.length,1);
-  assert.equal(result.jobs[0].description,expected);
-  assert.equal(result.jobs[0].title,'Software Intern (C++)');
-  await assert.rejects(harvest(b,async()=>xml.slice(0,-10)),/complete/);
+  const requests=[];
+  await assert.rejects(harvest(b,async url=>{
+    requests.push(url);
+    throw Object.assign(Error('Too many requests'),{status:429,retryAfter:60000});
+  }),e=>e.retryAfter===60000);
+  assert.deepEqual(requests,[boardURL(b)]);
 });
 
 test('iCIMS reads HTML pagination and structured details, rejects interstitials',async()=>{
@@ -143,6 +138,15 @@ test('SmartRecruiters keeps the public application URL, release date, employment
   assert.equal(j.description,expected+'\nPython');
   assert.equal(j.remote,true);
   assert.equal(j.postedAt,'2026-10-11T00:00:00.000Z');
+});
+
+test('iCIMS HTML preserves requirements after nested elements without duplicating sections',async()=>{
+  const html='<section class="iCIMS_JobContent"><div class="iCIMS_JobSection"><div>Overview</div>'+
+    '<p>Write code</p></div><div class="iCIMS_JobSection">Qualifications</div>Must graduate in 2028.</section>';
+  const listing='<a href="/jobs/30/example/job">Software Intern</a>';
+  const data=await harvest(icims,async url=>url.includes('/search')?listing:html);
+  assert.equal(data.jobs[0].description,'Overview\nWrite code\nQualifications\nMust graduate in 2028.');
+  await assert.rejects(harvest(icims,async()=>'<h1>Our careers site is unavailable</h1>'),/Unrecognized/);
 });
 
 test('new and never attempted details take precedence, revisions refresh, 429 interrupts safely',async()=>{

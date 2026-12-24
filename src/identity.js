@@ -8,18 +8,8 @@ const hosts = new Map([
 // *.icims.com. Never infer a trusted hostname from an arbitrary ?icims=1 URL.
 const careerSites=new Set([
   'careers.jhuapl.edu','careers.gov2x.com','careers.noblis.org','careers.medpace.com',
-  'careers.amd.com',
-  'careers.costco.com',
-  'jobs.uhsinc.com',
-  'careers.teknowledge.com',
-  'jobs.axa.com',
-  'careers.ulta.com',
-  'careers.petsmart.com',
-  'careers.hrblock.com',
-  'careers.fedex.com',
-  'careers.footlocker.com',
-  'careers.cvent.com',
-  'jobs.auburn.edu'
+  'careers.amd.com','careers.costco.com','jobs.uhsinc.com','jobs.axa.com',
+  'careers.petsmart.com','careers.footlocker.com','jobs.auburn.edu'
 ]);
 export const brandedICIMS=host=>careerSites.has(host) || /^[a-z0-9-]+\.jibeapply\.com$/.test(host);
 
@@ -48,7 +38,7 @@ export function boardFromURL(raw, company) {
   const host=u.hostname, parts=u.pathname.slice(1).split('/');
   let kind=hosts.get(host), slug=parts[0];
   if(host.endsWith('.myworkdaysite.com')) {
-    const path=parts[0]==='recruiting'?parts:parts.slice(1);
+    const path=/^[a-z]{2}-[A-Z]{2}$/.test(parts[0])?parts.slice(1):parts;
     if(path[0]!=='recruiting'||!path[1]||!path[2]) return null;
     kind='workday';
     slug=host+'/'+path.slice(0,3).join('/');

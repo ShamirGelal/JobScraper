@@ -72,10 +72,5 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   if(process.argv.includes('--require-all')) {
     verifyPlatforms(JSON.parse(readFileSync('live-summary.json','utf8')),config);
     console.log('All configured platforms supplied direct postings.');
-  } else if(process.argv.includes('--expanded')) {
-    const subset=configured(config).filter(b=>b.kind==='icims'&&!b.slug.endsWith('.icims.com'));
-    const {providers}=await probe(subset);
-    console.log('EXPANDED '+JSON.stringify(providers));
-    if(!providers.icims) process.exitCode=1;
   } else await validateBoards(config);
 }

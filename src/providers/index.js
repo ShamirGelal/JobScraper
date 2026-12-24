@@ -31,10 +31,6 @@ export async function harvest(board,get,{previous=new Map(),now=Date.now(),budge
     const old=previous.get(j.id);
     if(old?.description) {
       const keep={...old,title:j.title,company:j.company,revision:j.revision,url:j.url,externalId:j.externalId};
-      if(board.kind==='workday' && old.detailRevision===j.revision) {
-        keep.title=old.title;
-        keep.externalId=old.externalId;
-      }
       if(j.locations.length && (old.detailRevision!==j.revision || !old.locations?.length)) keep.locations=j.locations;
       if(j.remote!=null) keep.remote=j.remote;
       if(j.type) keep.type=keep.employmentType=j.type;

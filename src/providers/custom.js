@@ -25,24 +25,33 @@ export function structuredPosting(html) {
   return partial;
 }
 
-// Only extract a complete job description element. Marketing blurbs in meta
-// tags and generic page text are not a substitute for a posting body.
-export function postingDetails(html) {
-  const structured=structuredPosting(html);
-  if(structured?.description?.length>=150) return structured;
+// Match complete sections even with nested divs. Ignore scripts, comments,
+// incomplete containers and child sections already included by their parent.
+export function* sections(html,tags) {
   const body=html.replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,'');
-  const tags=/<(div|section|article|span)\b[^>]*(?:itemprop=["']description["']|(?:id|class)=["'][^"']*\b(?:job[-_]?description|job-details__description|job-description-body|jobdescriptioncontent|job-details-content|job-detail-description)\b[^"']*["'])[^>]*>/gi;
+  let until=0;
   for(const match of body.matchAll(tags)) {
+    if(match.index<until) continue;
     const token=new RegExp('<(/?)'+match[1]+'\\b[^>]*>','gi');
     const start=token.lastIndex=match.index+match[0].length;
     let depth=1,tag;
     while((tag=token.exec(body))) {
       depth+=tag[1]?-1:1;
       if(depth) continue;
-      const description=plain(body.slice(start,tag.index));
-      if(description.length>=150) return {...structured,description,descriptionSource:'Employer HTML'};
+      until=token.lastIndex;
+      yield plain(body.slice(start,tag.index));
       break;
     }
+  }
+}
+
+// Marketing blurbs in meta tags and generic page text are not posting bodies.
+export function postingDetails(html) {
+  const structured=structuredPosting(html);
+  if(structured?.description?.length>=150) return structured;
+  const tags=/<(div|section|article|span)\b[^>]*(?:itemprop=["']description["']|(?:id|class)=["'][^"']*\b(?:job[-_]?description|job-details__description|job-description-body|jobdescriptioncontent|job-details-content|job-detail-description)\b[^"']*["'])[^>]*>/gi;
+  for(const description of sections(html,tags)) {
+    if(description.length>=150) return {...structured,description,descriptionSource:'Employer HTML'};
   }
   return structured?.description?structured:null;
 }
