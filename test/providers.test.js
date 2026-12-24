@@ -21,7 +21,8 @@ test('branded iCIMS boards paginate public JSON, retain descriptions and agree w
     const u=new URL(url);
     assert.equal(u.pathname,'/api/jobs');
     const id=u.searchParams.get('page');
-    return {totalCount:2,jobs:[{data:{req_id:id,title:'Software Intern',description:html}}]};
+    assert.equal(u.searchParams.get('limit'),'100');
+    return {totalCount:2,jobs:[{data:{req_id:id,slug:'unused',title:'Software Intern',description:html}}]};
   });
   assert.equal(data.jobs.length,2);
   assert.equal(data.jobs[0].description,expected);
@@ -128,6 +129,7 @@ test('iCIMS reads HTML pagination and structured details, rejects interstitials'
   assert.equal(j.salaryMax,31);
   assert.deepEqual(j.locations,['Tempe, AZ, US']);
   await assert.rejects(harvest(icims,async()=>'<h1>Temporarily unavailable</h1>'),/Unrecognized/);
+  await assert.rejects(harvest(icims,async()=>'<a href="/jobs/7/job">Test Intern</a> Page 3 of 3'),/page number/);
 });
 
 test('SmartRecruiters keeps the public application URL, release date, employment type and all sections',async()=>{

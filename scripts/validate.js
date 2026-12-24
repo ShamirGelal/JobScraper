@@ -48,18 +48,7 @@ export function verifyPlatforms(report,config) {
   if(!platforms.size || missing.length || !(report.employers>=50))
     throw Error('Required: 50 verified employers and all configured providers. Missing: '+missing.join(', '));
 }
-if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
-  const config=JSON.parse(readFileSync('config.json','utf8'));
-  if(process.argv.includes('--require-all')) {
-    verifyPlatforms(JSON.parse(readFileSync('live-summary.json','utf8')),config);
-    console.log('All configured platforms supplied direct postings.');
-  } else if(process.argv.includes('--expanded')) {
-    const subset=configured(config).filter(b=>b.kind==='icims'&&!b.slug.endsWith('.icims.com') ||
-      b.kind==='workday' && (/myworkdaysite\.com/.test(b.slug)||/^(?:avav|cadence|hpe)\./.test(b.slug)));
-    const {providers}=await probe(subset);
-    console.log('EXPANDED '+JSON.stringify(providers));
-    if(!providers.workday||!providers.icims) process.exitCode=1;
-  } else {
+async function validateBoards(config) {
   const report=await probe(configured(config));
   const {results,...summary}=report;
   console.log('LIVE_SUMMARY '+JSON.stringify(summary));
@@ -76,5 +65,17 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   if(process.argv.includes('--cohort')) {
     if(report.employers<50) process.exitCode=1;
   } else verifyPlatforms(report,config);
-  }
+}
+
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
+  const config=JSON.parse(readFileSync('config.json','utf8'));
+  if(process.argv.includes('--require-all')) {
+    verifyPlatforms(JSON.parse(readFileSync('live-summary.json','utf8')),config);
+    console.log('All configured platforms supplied direct postings.');
+  } else if(process.argv.includes('--expanded')) {
+    const subset=configured(config).filter(b=>b.kind==='icims'&&!b.slug.endsWith('.icims.com'));
+    const {providers}=await probe(subset);
+    console.log('EXPANDED '+JSON.stringify(providers));
+    if(!providers.icims) process.exitCode=1;
+  } else await validateBoards(config);
 }

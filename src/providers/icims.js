@@ -13,7 +13,7 @@ export function parsePage(b,html,page) {
   for(const [,attrs,body] of links) {
     let url;
     try {url=new URL(decode(attr(attrs,'href')),endpoint(b));} catch {continue;}
-    if(url.hostname!==b.slug || url.protocol!=='https:') continue;
+    if(url.origin!=='https://'+b.slug || url.username || url.password) continue;
     if(url.pathname.endsWith('/search') && Number(url.searchParams.get('pr'))===page+1) more=true;
     const id=url.pathname.match(/^\/jobs\/(\d+)\/(?:[^/]+\/)?job\/?$/i)?.[1];
     if(!id || found.has(id)) continue;
@@ -23,7 +23,11 @@ export function parsePage(b,html,page) {
   }
   const label=plain(html);
   const count=label.match(/\bpage\s+(\d+)\s+of\s+([\d,]+)/i);
-  if(count) more=Number(count[1])<Number(count[2].replaceAll(',',''));
+  if(count) {
+    const current=Number(count[1]), last=Number(count[2].replaceAll(',',''));
+    if(current!==page+1 || last<current) throw Error('Inconsistent iCIMS page number');
+    more=current<last;
+  }
   if(!found.size && !/no (?:matching )?(?:jobs|positions|results|openings|opportunities)|0 (?:jobs|results)|did not match any/i.test(label)) {
     throw Error('Unrecognized iCIMS results page');
   }
@@ -32,21 +36,22 @@ export function parsePage(b,html,page) {
 async function hostedJobs(b,get) {
   return searches(async term=>{
     const result=await pages(async (_,page)=>{
-      const url=endpoint(b)+'?keywords='+term+'&lang=en-us&page='+(page+1);
+      const url=endpoint(b)+'?keywords='+term+'&limit=100&page='+(page+1);
       const data=await get(url,{redirects:2});
       if(!Array.isArray(data.jobs) || data.totalCount==null) {
         throw Error('Unrecognized iCIMS job list');
       }
       const rows=data.jobs.map(item=>{
         const j=item.data??item;
-        const id=String(j.slug??j.req_id??'');
-        if(!/^\d+$/.test(id)) throw Error('Invalid iCIMS requisition');
+        const id=String(j.req_id||j.slug||'');
+        if(!/^[\w-][\w.-]{0,149}$/.test(id)) throw Error('Invalid iCIMS requisition');
         return normalize(b,{externalId:id,title:j.title,url:'https://'+b.slug+'/jobs/'+id,
           locations:[j.full_location||j.location||[j.city,j.state,j.country].filter(Boolean).join(', ')],
-          description:plain(j.description),type:j.employment_type,posted:j.posted_date,revision:j.updated_at});
+          description:typeof j.description==='string'?plain(j.description):null,
+          type:j.employment_type,posted:j.posted_date,revision:j.updated_at});
       });
       return {rows,total:data.totalCount};
-    },{size:10,identity:j=>j.id});
+    },{size:100,identity:j=>j.id});
     return result;
   });
 }

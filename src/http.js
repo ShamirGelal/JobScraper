@@ -1,5 +1,5 @@
 import {setTimeout as sleep} from 'node:timers/promises';
-import {safeURL} from './identity.js';
+import {safeURL,brandedICIMS} from './identity.js';
 const limits=new Map();
 let feedCache;
 export function retryDelay(value,now=Date.now()) {
@@ -16,7 +16,7 @@ export function transport({fetcher=fetch,spacing=350,timeout=20000}={}) {
     const state=limits.get(host) || {next:0,blocked:0};
     limits.set(host,state);
     const start=Math.max(Date.now(),state.next);
-    state.next=start+spacing;
+    state.next=start+(brandedICIMS(host)?Math.max(5000,spacing):spacing);
     if(start>Date.now()) await sleep(start-Date.now());
     if(state.blocked>Date.now()) throw Object.assign(Error('Host on cooldown'),{status:429,retryAfter:state.blocked-Date.now()});
     const feed=host==='raw.githubusercontent.com';

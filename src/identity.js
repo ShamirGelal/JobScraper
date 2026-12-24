@@ -6,12 +6,22 @@ const hosts = new Map([
 
 // Branded iCIMS career portals use a different public listing format from
 // *.icims.com. Never infer a trusted hostname from an arbitrary ?icims=1 URL.
-export const brandedICIMS=host=>[
-  'careers.jhuapl.edu','jobs.keysight.com','careers.garmin.com',
-  'careers.rivian.com','careers.docusign.com','careers.medpace.com',
-  'careers.noblis.org','careers.gov2x.com','careers.lutron.com','jobs.constellationenergy.com',
-  'careers.pnnl.gov','careers.pplweb.com'
-].includes(host) || /^[a-z0-9-]+\.jibeapply\.com$/.test(host);
+const careerSites=new Set([
+  'careers.jhuapl.edu','careers.gov2x.com','careers.noblis.org','careers.medpace.com',
+  'careers.amd.com',
+  'careers.costco.com',
+  'jobs.uhsinc.com',
+  'careers.teknowledge.com',
+  'jobs.axa.com',
+  'careers.ulta.com',
+  'careers.petsmart.com',
+  'careers.hrblock.com',
+  'careers.fedex.com',
+  'careers.footlocker.com',
+  'careers.cvent.com',
+  'jobs.auburn.edu'
+]);
+export const brandedICIMS=host=>careerSites.has(host) || /^[a-z0-9-]+\.jibeapply\.com$/.test(host);
 
 export function safeURL(raw) {
   try {
@@ -49,7 +59,7 @@ export function boardFromURL(raw, company) {
     const found=u.pathname.match(/\/CandidateExperience\/[\w-]+\/sites\/([^/]+)/i);
     if(!found) return null;
     kind='oracle'; slug=host+'/'+found[1];
-  } else if(host.endsWith('.icims.com') || (brandedICIMS(host) && /^\/jobs\/\d+\/?$/.test(u.pathname))) {
+  } else if(host.endsWith('.icims.com') || (brandedICIMS(host) && /^\/jobs\/[\w.-]+\/?$/.test(u.pathname))) {
     kind='icims'; slug=host;
   }
   if(!kind) return null;
@@ -70,7 +80,7 @@ export function jobKey(raw) {
   if(board) {
     if(['lever','ashby'].includes(board.kind) && id[1]) return board.kind+':'+id[1].toLowerCase();
     let native;
-    if(board.kind==='icims') native=u.pathname.match(/\/jobs\/(\d+)/i)?.[1];
+    if(board.kind==='icims') native=u.pathname.match(/\/jobs\/([\w.-]+)/i)?.[1];
     if(board.kind==='oracle') native=u.pathname.match(/\/job\/([^/]+)/i)?.[1];
     if(board.kind==='smartrecruiters') native=id[1]?.match(/^(\d+)(?:-|$)/)?.[1] || id[1];
     if(board.kind==='workday') {
