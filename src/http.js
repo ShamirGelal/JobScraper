@@ -9,7 +9,7 @@ export function retryDelay(value,now=Date.now()) {
 }
 
 export function transport({fetcher=fetch,spacing=350,timeout=20000}={}) {
-  return async (raw,{format='json',...opts}={})=>{
+  return async function send(raw,{format='json',redirects=0,...opts}={}){
     const url=safeURL(raw);
     if(!url) throw Error('Expected HTTPS endpoint');
     const host=url.hostname;
@@ -23,8 +23,16 @@ export function transport({fetcher=fetch,spacing=350,timeout=20000}={}) {
     const headers={'User-Agent':'InternshipRadar/2.0 (public job board monitor)',
       Accept:format==='text'?'text/html':'application/json',...opts.headers};
     if(feed && feedCache?.etag) headers['If-None-Match']=feedCache.etag;
-    const response=await fetcher(url.href,{...opts,headers,redirect:'error',signal:AbortSignal.timeout(timeout)});
+    const response=await fetcher(url.href,{...opts,headers,redirect:'manual',signal:AbortSignal.timeout(timeout)});
     if(feed && response.status===304 && feedCache) return feedCache.rows;
+    if([301,302,303,307,308].includes(response.status)) {
+      await response.body?.cancel();
+      const target=response.headers.get('location');
+      const next=target && safeURL(new URL(target,url).href);
+      if(redirects>0 && next && next.origin===url.origin && !opts.headers && !opts.method)
+        return send(next.href,{format,redirects:redirects-1});
+      throw Object.assign(Error('Unsupported redirect'),{status:response.status});
+    }
     if(!response.ok) {
       const retryAfter=retryDelay(response.headers.get('retry-after')) || (response.status===429 ? 60000 : 0);
       if(retryAfter) state.blocked=Date.now()+retryAfter;

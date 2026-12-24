@@ -1,10 +1,30 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {ingestFeed} from '../src/sources.js';
-import {enrichFeed} from '../src/providers/custom.js';
+import {enrichFeed,postingDetails} from '../src/providers/custom.js';
+import {transport} from '../src/http.js';
 
 const row={url:'https://jobs.example.com/position/1',company_name:'Example',title:'Hardware Intern',active:true};
 const cfg={customHosts:['jobs.example.com'],customDetailBudget:5,firecrawl:{enabled:false}};
+test('custom HTML retains nested requirements, ignores unrelated markup and incomplete pages',()=>{
+  const text='Build electronics. '.repeat(12);
+  const start='<div role="main"><div class="job-description"><div>'+text+'</div><p>Qualifications</p>';
+  assert.equal(postingDetails(start),null);
+  assert.equal(postingDetails('<article>'+text+'</article>'),null);
+  assert.equal(postingDetails(start+'</div></div>').description,text.trim()+'\nQualifications');
+});
+test('custom HTML follows only bounded same-origin public GET redirects',async()=>{
+  let hits=0;
+  const get=transport({spacing:0,fetcher:async url=>{
+    hits++;
+    if(url.endsWith('/new')) return new Response('OK');
+    return new Response(null,{status:302,headers:{Location:url.endsWith('/bad')?'https://other.example.com/':'/new'}});
+  }});
+  assert.equal(await get(row.url,{format:'text',redirects:1}),'OK');
+  await assert.rejects(get(row.url+'/bad',{format:'text',redirects:1}),/redirect/);
+  await assert.rejects(get(row.url,{format:'text',redirects:1,headers:{Authorization:'secret'}}),/redirect/);
+  assert.equal(hits,4);
+});
 const html='<script type="application/ld+json">'+JSON.stringify({'@type':'JobPosting',
   description:'<p>Requirements</p><p>Expected graduation 2029</p>',datePosted:'2026-12-22'})+'</script>';
 

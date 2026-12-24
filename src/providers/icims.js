@@ -1,7 +1,8 @@
-import {structuredPosting} from './custom.js';
+import {postingDetails} from './custom.js';
+import {brandedICIMS} from '../identity.js';
 import {decode,normalize,plain} from '../normalize.js';
 import {pages,searches} from './pages.js';
-export const endpoint=b=>'https://'+b.slug+'/jobs/search';
+export const endpoint=b=>'https://'+b.slug+(brandedICIMS(b.slug)?'/api/jobs':'/jobs/search');
 const attr=(html,key)=>html.match(new RegExp('\\b'+key+'\\s*=\\s*["\\x27]([^"\\x27]*)["\\x27]','i'))?.[1];
 
 export function parsePage(b,html,page) {
@@ -28,10 +29,33 @@ export function parsePage(b,html,page) {
   }
   return {rows:[...found.values()],more};
 }
-export async function fetchJobs(b,get) {
+async function hostedJobs(b,get) {
   return searches(async term=>{
     const result=await pages(async (_,page)=>{
-      const html=await get(endpoint(b)+'?ss=1&searchKeyword='+term+'&in_iframe=1&pr='+page,{format:'text'});
+      const url=endpoint(b)+'?keywords='+term+'&lang=en-us&page='+(page+1);
+      const data=await get(url);
+      if(!Array.isArray(data.jobs) || data.totalCount==null) {
+        throw Error('Unrecognized iCIMS job list');
+      }
+      const rows=data.jobs.map(item=>{
+        const j=item.data??item;
+        const id=String(j.req_id??j.slug??'');
+        if(!/^\d+$/.test(id)) throw Error('Invalid iCIMS requisition');
+        return normalize(b,{externalId:id,title:j.title,url:'https://'+b.slug+'/jobs/'+id,
+          locations:[j.full_location||j.location||[j.city,j.state,j.country].filter(Boolean).join(', ')],
+          description:plain(j.description),type:j.employment_type,posted:j.posted_date,revision:j.updated_at});
+      });
+      return {rows,total:data.totalCount};
+    },{size:10,identity:j=>j.id});
+    return result;
+  });
+}
+
+export async function fetchJobs(b,get) {
+  if(brandedICIMS(b.slug)) return hostedJobs(b,get);
+  return searches(async term=>{
+    const result=await pages(async (_,page)=>{
+      const html=await get(endpoint(b)+'?ss=1&searchKeyword='+term+'&in_iframe=1&pr='+page,{format:'text',redirects:2});
       return parsePage(b,html,page);
     },{size:20,identity:j=>j.id});
     return result.map(j=>normalize(b,{externalId:j.id,title:j.title,url:j.url}));
@@ -39,8 +63,8 @@ export async function fetchJobs(b,get) {
 }
 
 export async function fetchDetails(b,j,get) {
-  const html=await get(j.url+'?in_iframe=1',{format:'text'});
-  const structured=structuredPosting(html);
+  const html=await get(j.url+(brandedICIMS(b.slug)?'?lang=en-us':'?in_iframe=1'),{format:'text',redirects:2});
+  const structured=postingDetails(html);
   if(structured?.description) return structured;
   const blocks=[...html.matchAll(/<(?:div|section)\b[^>]*class=["'][^"']*iCIMS_Job(?:Content|Description|Section)[^"']*["'][^>]*>([\s\S]*?)<\/(?:div|section)>/gi)];
   return {description:blocks.map(m=>plain(m[1])).join('\n')};

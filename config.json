@@ -6,10 +6,14 @@
   "detailBudget": 12,
   "customDetailBudget": 6,
   "customHosts": [
-    "jobs.keysight.com", "jobs.l3harris.com", "careers.skyworksinc.com",
+    "jobs.l3harris.com", "careers.skyworksinc.com",
     "jobs.ametek.com", "seagatecareers.com", "www.amazon.jobs", "amazon.jobs",
-    "careers.garmin.com", "careers.rivian.com", "careers.docusign.com",
-    "careers.jhuapl.edu", "careers.nintendo.com", "www.hudsonrivertrading.com"
+    "careers.nintendo.com", "www.hudsonrivertrading.com",
+    "careers.withwaymo.com", "c3.ai", "careers.mohawkind.com",
+    "jobs.paccar.com", "jobs.advanced-energy.com", "jobs.bmwgroup.com", "jobs.intuit.com",
+    "www.citadel.com", "careers.acuityinc.com", "careers-americas.hyundai.com",
+    "neboagency.applytojob.com", "zotecpartners.applytojob.com", "jobs.jobvite.com",
+    "www.tesla.com", "careers.formlabs.com", "jobs.bytedance.com", "lifeattiktok.com"
   ],
   "discoveredMinutes": 20,
   "feedMinutes": 30,
@@ -113,6 +117,12 @@
       "fa-etbx-saasfaprod1.fa.ocs.oraclecloud.com/nfcu": "Navy Federal"
     },
     "icims": {
+      "careers.jhuapl.edu": "Johns Hopkins Applied Physics Laboratory",
+      "jobs.keysight.com": "Keysight Technologies",
+      "careers.rivian.com": "Rivian",
+      "careers.docusign.com": "DocuSign",
+      "careers.garmin.com": "Garmin",
+      "careers.medpace.com": "Medpace",
       "careers-peraton.icims.com": "Peraton",
       "careers-sargentlundy.icims.com": "Sargent & Lundy",
       "careers-gdms.icims.com": "General Dynamics Mission Systems",

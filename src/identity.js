@@ -4,6 +4,13 @@ const hosts = new Map([
   ['jobs.smartrecruiters.com','smartrecruiters'], ['careers.smartrecruiters.com','smartrecruiters']
 ]);
 
+// Branded iCIMS career portals use a different public listing format from
+// *.icims.com. Never infer a trusted hostname from an arbitrary ?icims=1 URL.
+export const brandedICIMS=host=>[
+  'careers.jhuapl.edu','jobs.keysight.com','careers.garmin.com',
+  'careers.rivian.com','careers.docusign.com','careers.medpace.com'
+].includes(host);
+
 export function safeURL(raw) {
   try {
     const u=new URL(raw);
@@ -17,6 +24,7 @@ const patterns = {
   icims:/^[a-z0-9-]+\.icims\.com$/i
 };
 export function checkBoard({kind,slug}) {
+  if(kind==='icims' && brandedICIMS(slug)) return;
   const pattern=Object.hasOwn(patterns,kind)?patterns[kind]:/^[\w][\w.-]{0,119}$/;
   if(typeof slug!=='string' || slug.length>240 || !pattern.test(slug) || /(?:^|\/)\.{1,2}$/.test(slug)) {
     throw Error('Invalid '+kind+' board slug');
@@ -34,7 +42,7 @@ export function boardFromURL(raw, company) {
     const found=u.pathname.match(/\/CandidateExperience\/[\w-]+\/sites\/([^/]+)/i);
     if(!found) return null;
     kind='oracle'; slug=host+'/'+found[1];
-  } else if(host.endsWith('.icims.com')) {
+  } else if(host.endsWith('.icims.com') || (brandedICIMS(host) && /^\/jobs\/\d+\/?$/.test(u.pathname))) {
     kind='icims'; slug=host;
   }
   if(!kind) return null;

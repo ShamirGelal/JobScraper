@@ -42,8 +42,18 @@ export async function probe(boards,get=request) {
   const studentBoards=new Set(successes.filter(r=>r.student).map(r=>r.company.trim().toLowerCase())).size;
   return {at:new Date().toISOString(),count:results.length,employers,studentBoards,providers,results};
 }
+export function verifyPlatforms(report,config) {
+  const platforms=new Set(configured(config).map(b=>b.kind));
+  const missing=[...platforms].filter(name=>!(report.providers[name]>0));
+  if(!platforms.size || missing.length || !(report.employers>=50))
+    throw Error('Required: 50 verified employers and all configured providers. Missing: '+missing.join(', '));
+}
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   const config=JSON.parse(readFileSync('config.json','utf8'));
+  if(process.argv.includes('--require-all')) {
+    verifyPlatforms(JSON.parse(readFileSync('live-summary.json','utf8')),config);
+    console.log('All configured platforms supplied direct postings.');
+  } else {
   const report=await probe(configured(config));
   const {results,...summary}=report;
   console.log('LIVE_SUMMARY '+JSON.stringify(summary));
@@ -57,5 +67,8 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
     Object.entries(summary.providers).map(([k,n])=>'- '+k+' — '+n).join('\n')+'\n');
   const unavailable=Object.keys(report.providers).filter(k=>!report.providers[k]);
   if(unavailable.length) console.warn('No live evidence for '+unavailable.join(', '));
-  if(report.employers<50 || (!process.argv.includes('--cohort') && unavailable.length)) process.exitCode=1;
+  if(process.argv.includes('--cohort')) {
+    if(report.employers<50) process.exitCode=1;
+  } else verifyPlatforms(report,config);
+  }
 }

@@ -4,6 +4,7 @@ import {boardFromURL,jobKey} from '../src/identity.js';
 import {boardURL,harvest} from '../src/providers/index.js';
 import {pages} from '../src/providers/pages.js';
 import {retryDelay,transport} from '../src/http.js';
+import {verifyPlatforms} from '../scripts/validate.js';
 
 const board=(kind,slug)=>({kind,slug,company:'Example'});
 const workday=board('workday','icf.wd5.myworkdayjobs.com/ICFExternal_Career_Site');
@@ -13,6 +14,28 @@ const smart=board('smartrecruiters','LLNL');
 const row=n=>({title:'Software Intern '+n,externalPath:'/job/VA/Intern_R'+n,locationsText:'VA',postedOn:'Posted Today'});
 const html='<p>Core &amp; logic</p><p>Eligibility</p>';
 const expected='Core & logic\nEligibility';
+
+test('branded iCIMS boards paginate public JSON, retain descriptions and agree with feed IDs',async()=>{
+  const b=board('icims','careers.jhuapl.edu');
+  const data=await harvest(b,async url=>{
+    const u=new URL(url);
+    assert.equal(u.pathname,'/api/jobs');
+    const id=u.searchParams.get('page');
+    return {totalCount:2,jobs:[{data:{req_id:id,title:'Software Intern',description:html}}]};
+  });
+  assert.equal(data.jobs.length,2);
+  assert.equal(data.jobs[0].description,expected);
+  assert.equal(data.jobs[1].id,jobKey('https://careers.jhuapl.edu/jobs/2?lang=en-us&icims=1'));
+  assert.equal(boardFromURL('https://example.com/jobs/2?icims=1'),null);
+  await assert.rejects(harvest(b,async()=>({jobs:[]})),/Unrecognized/);
+});
+test('live acceptance requires both 50 employers and a successful posting per provider',()=>{
+  const config={boards:{workday:{a:'A'},icims:{b:'B'}},blockedBoards:[]};
+  const ok={employers:51,providers:{workday:50,icims:1}};
+  verifyPlatforms(ok,config);
+  assert.throws(()=>verifyPlatforms({...ok,employers:49},config),/50 verified/);
+  assert.throws(()=>verifyPlatforms({...ok,providers:{workday:51}},config),/icims/);
+});
 
 test('Workday paginates both searches, unifies requisitions and fetches multiple locations',async()=>{
   const calls=[];

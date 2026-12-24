@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 20
     outputs:
       cohort: ${{ steps.verify.outputs.cohort }}
@@ -19,18 +19,22 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm test
+        id: offline
       - name: Check public feed recovery and custom career sites
         if: contains(github.event.head_commit.message, '[recovery]')
         run: npm run validate:recovery
       - name: Validate public employer boards
         id: verify
-        if: contains(github.event.head_commit.message, '[validate]') || contains(github.event.head_commit.message, '[soak-7d]')
+        if: "!cancelled() && steps.offline.outcome == 'success' && (contains(github.event.head_commit.message, '[validate]') || contains(github.event.head_commit.message, '[soak-7d]'))"
         run: npm run validate:live -- --cohort
       - name: Verify shared catalog and quiet initial scan
-        if: steps.verify.outcome == 'success'
+        if: "!cancelled() && steps.verify.outcome == 'success'"
         env:
           COHORT: ${{ steps.verify.outputs.cohort }}
         run: node scripts/evaluation.js smoke
+      - name: Require direct evidence for all configured platforms
+        if: "!cancelled() && steps.verify.outcome == 'success'"
+        run: node scripts/validate.js --require-all
 
   monitor:
     if: contains(github.event.head_commit.message, '[soak-7d]') && github.event.repository.private == false
