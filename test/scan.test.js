@@ -8,7 +8,9 @@ import {scan,deliver,validate} from '../src/scan.js';
 import {feedURL} from '../src/sources.js';
 
 // Keep exercising the Phase 2 configuration without a discovery section.
-const cfg={...JSON.parse(readFileSync(new URL('../config.json',import.meta.url))),discovery:undefined,boards:{ashby:{acme:'Acme'}},autoBoardLimit:0};
+const cfg={...JSON.parse(readFileSync(new URL('../config.json',import.meta.url))),discovery:undefined,
+  boardMinutes:5,discoveredMinutes:20,priorityMinutes:undefined,priorityBoards:undefined,lowPriorityBoards:undefined,
+  boards:{ashby:{acme:'Acme'}},autoBoardLimit:0};
 const start=Date.UTC(2026,11,23);
 const item=id=>({jobUrl:'https://jobs.ashbyhq.com/acme/'+id,location:'Arlington, VA', title:'Software Intern '+id});
 const feed=(j,active=true)=>({url:j.jobUrl+'/apply',locations:[j.location],title:j.title,company_name:'Acme',active});

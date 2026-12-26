@@ -6,9 +6,11 @@ import { boardId, boardURL, firecrawl, feedURL, harvest, ingestFeed } from './so
 import {discover} from './discovery/index.js';
 import {internshipLeads} from './discovery/sources.js';
 import {validateDiscovery} from './discovery/registry.js';
+import {validateSchedule,scheduleFor,batch,dueAt} from './schedule.js';
 
 export function validate(config) {
   validateDiscovery(config.discovery,config.customHosts);
+  validateSchedule(config);
   for(const budget of [config.customDetailBudget,config.firecrawl.customDetailBudget])
     if(budget!=null && (!Number.isInteger(budget)||budget<0||budget>50)) throw Error('Invalid custom detail budget');
   if(config.customHosts && (!Array.isArray(config.customHosts)||config.customHosts.some(h=>typeof h!=='string'||!/^[a-z0-9.-]+\.[a-z]+$/.test(h))))
@@ -35,7 +37,7 @@ export function configuredBoards(config) {
     Object.entries(items).map(([slug,company])=>({kind,slug,company,priority:true})));
 }
 
-function selectBoards(store,config,updates,verified) {
+function selectBoards(store,config,updates,verified,schedule) {
   const seed=configuredBoards(config);
   const configured=new Set(seed.map(boardId));
   const discoveries=id=>updates.find(r=>r.id===id)?.data?.boards||store.get(id).data.boards||[];
@@ -45,16 +47,17 @@ function selectBoards(store,config,updates,verified) {
   for(const b of viaFeed) store.register(b,'feed',config.discoveredMinutes);
   for(const b of viaSearch) store.register(b,'search',config.discoveredMinutes);
   for(const b of seed) store.register(b,'config',config.boardMinutes);
-  const rows=store.registry().filter(b=>b.enabled&&!config.blockedBoards.includes(b.id));
+  const registry=store.registry();
+  const rows=registry.filter(b=>b.enabled&&!config.blockedBoards.includes(b.id));
   const active=new Map();
   for(const b of rows) {
-    if(b.origin==='manual'||configured.has(b.id)) active.set(b.id,{...b,priority:true,minutes:b.minutes||config.boardMinutes});
+    if(b.origin==='manual'||configured.has(b.id)) active.set(b.id,{...b,...schedule(b)});
   }
   const eligible=new Map(rows.map(r=>[r.id,r]));
   if(verified) {
     for(const id of verified) {
       const b=eligible.get(id);
-      if(b && !active.has(id)) active.set(id,{...b,priority:false,minutes:config.discoveredMinutes});
+      if(b && !active.has(id)) active.set(id,{...b,...schedule(b)});
     }
   }
   for(const [list,limit] of [[viaSearch,config.firecrawlBoardLimit],[viaFeed,config.autoBoardLimit]]) {
@@ -65,12 +68,12 @@ function selectBoards(store,config,updates,verified) {
     for(const b of candidates) {
       if(n>=limit) break;
       if(active.has(b.id))continue;
-      active.set(b.id,{...b,priority:false,minutes:b.minutes||config.discoveredMinutes});
+      active.set(b.id,{...b,...schedule(b)});
       n++;
     }
   }
   const select=store.db.prepare('UPDATE companies SET selected=? WHERE id=?');
-  for(const row of store.registry()) {
+  for(const row of registry) {
     const selected=Number(active.has(row.id));
     if(selected!==row.selected) select.run(selected,row.id);
   }
@@ -82,26 +85,42 @@ export async function scan(store, config, options = {}) {
   const history = new Map(store.status().map(s=>[s.id,s]));
   const prior = new Set([...history.values()].filter(s=>s.good!==null).map(s=>s.id));
   const results = [];
+  const clock=()=>options.now??Date.now();
+  const schedule=scheduleFor(store,config);
   const should = (id, delay) => {
     const s = history.get(id);
-    if (!s?.checked) return true;
-    if (s.failures || id.startsWith('search-')) return s.due<=now;
-    return force || Math.min(s.due,s.checked+delay)<=now;
+    return dueAt(s,delay)<=now || (force && !s?.failures && !id.startsWith('search-'));
   };
   async function run(id,label,delay,fn) {
     if (!should(id,delay)) return;
     try {
       const data = await fn();
-      results.push({id,label,delay,data});
+      results.push({id,label,delay,data,checked:clock()});
     } catch (err) {
       const message = err.cause?.code || err.message;
       log('  '+label+' — '+message);
-      results.push({id,label,delay,error:{message,retryAfter:err.retryAfter}});
+      results.push({id,label,delay,checked:clock(),error:{message,retryAfter:err.retryAfter}});
     }
   }
   const automatic=!directOnly && config.discovery?.enabled;
+  const legacy=!directOnly && !config.discovery;
+  // In the continuous monitor, commit a due priority batch before starting
+  // slow directories, the aggregate feed or ordinary boards. Always follow
+  // with a normal pass, so an overloaded high tier cannot starve other work.
+  const previous=store.meta('priorityPass')==='1';
+  let priorityPass=false;
+  if(options.watch && !force && !previous) {
+    const known=new Map(store.registry().map(b=>[b.id,b]));
+    const candidates=configuredBoards(config).map(b=>known.get(boardId(b))||
+      {...b,id:boardId(b),origin:'config',enabled:1});
+    for(const row of known.values()) if(row.origin==='manual'||row.selected) candidates.push(row);
+    priorityPass=candidates.some(b=>{
+      const {tier,minutes}=schedule(b);
+      return b.enabled && !config.blockedBoards.includes(b.id) && tier==='high' && should(b.id,minutes*60000);
+    });
+  }
   let feed=null,verified;
-  if(!directOnly) await run('simplify','Simplify / Pitt CSC', config.feedMinutes*60000,async()=>{
+  if(!directOnly && !priorityPass) await run('simplify','Simplify / Pitt CSC', config.feedMinutes*60000,async()=>{
     const rows=await get(feedURL);
     const data=ingestFeed(rows);
     if(automatic) feed=internshipLeads(rows,'simplify');
@@ -111,14 +130,16 @@ export async function scan(store, config, options = {}) {
   // A sample itself never counts as a complete snapshot.
   const cache=new Map();
   const key=(url,opts)=>JSON.stringify([url,opts?.method,opts?.body,opts?.format]);
-  if(automatic) {
+  if(automatic && (priorityPass || (!force && !feed && Number(store.meta('discoveryAfter'))>now))) {
+    verified=store.registry().filter(b=>b.origin==='discovery' && b.selected && b.enabled).map(b=>b.id);
+  } else if(automatic) {
     const probe=async(url,opts)=>{
       const data=await get(url,opts);
       if(!url.startsWith('https://raw.githubusercontent.com/') && !opts?.headers?.Authorization && cache.size<64)
         cache.set(key(url,opts),data);
       return data;
     };
-    const report=await discover(store,config,{now,get:probe,apiKey,feed,log,signal:options.signal,watch:true});
+    const report=await discover(store,config,{now:options.now,get:probe,apiKey,feed,log,signal:options.signal,watch:true});
     verified=report.boards.slice(0,config.discovery.target).map(b=>b.id);
     // Keep previously monitored boards while validation is temporarily unavailable.
     for(const b of store.registry()) {
@@ -126,8 +147,7 @@ export async function scan(store, config, options = {}) {
       if(b.origin==='discovery' && b.selected && b.enabled && !verified.includes(b.id)) verified.push(b.id);
     }
   }
-  const legacy=!directOnly && !config.discovery;
-  if (legacy && config.firecrawl.enabled) {
+  if (!priorityPass && legacy && config.firecrawl.enabled) {
     for (const [i,query] of config.firecrawl.queries.entries()) {
       await run('search-'+i,'Firecrawl '+(i+1),86400000, async () => {
         if (!apiKey) throw Error('Set FIRECRAWL_API_KEY to enable discovery');
@@ -139,27 +159,37 @@ export async function scan(store, config, options = {}) {
     }
   }
   function commit(result) {
-    const {id,label,error,data,delay}=result;
-    if (error) store.failure(id,label,now,error,delay);
-    else store.success(id,label,now,delay,data);
+    const {id,label,error,data,delay,checked}=result;
+    if (error) store.failure(id,label,checked,error,delay);
+    else store.success(id,label,checked,delay,data);
+    history.set(id,{id,checked,failures:!!error,due:error?store.get(id).due:checked+delay});
   }
   // Stage discovery and board results together so an interrupted initial scan cannot generate a backlog.
-  const boards=store.transaction(()=>selectBoards(store,config,results,legacy?undefined:verified??[]));
+  const boards=store.transaction(()=>selectBoards(store,config,results,legacy?undefined:verified??[],schedule));
   const ids=new Set(boards.keys());
   if(!directOnly) ids.add('simplify');
   if (legacy && config.firecrawl.enabled) config.firecrawl.queries.forEach((_,i)=>ids.add('search-'+i));
   const due = [...boards].map(([id,b])=>[id,b,b.minutes*60000])
-    .filter(([id,,delay])=>should(id,delay));
-  // Bound cold starts after a bulk import. Never defer manually selected boards.
-  const queue=automatic && !force ? [
-    ...due.filter(([,b])=>b.priority),
-    ...due.filter(([,b])=>!b.priority).sort((a,b)=>(a[1].checked||0)-(b[1].checked||0)).slice(0,60)
-  ] : due;
+    .filter(([id,b,delay])=>(!priorityPass || b.tier==='high') && should(id,delay));
+  const queue=batch(due,history,force);
+  function wake() {
+    let at=Infinity;
+    for(const id of ids) {
+      const delay=boards.has(id)?boards.get(id).minutes*60000:id==='simplify'?config.feedMinutes*60000:86400000;
+      at=Math.min(at,dueAt(history.get(id),delay));
+    }
+    if(priorityPass || previous) store.set('priorityPass',Number(priorityPass));
+    if(priorityPass) at=0;
+    if(String(at)!==store.meta('wakeAt')) store.set('wakeAt',at);
+  }
   const fetchBoard=(url,opts)=>cache.get(key(url,opts))??get(url,opts);
-  if (!queue.length && !results.length && store.meta('ids')===JSON.stringify([...ids])) return {checked:0,failed:0};
+  if (!queue.length && !results.length && store.meta('ids')===JSON.stringify([...ids])) {
+    wake();
+    return {checked:0,failed:0};
+  }
   log('Checking '+queue.length+' of '+boards.size+' employer boards…');
   async function worker() {
-    while (queue.length) {
+    while (queue.length && !options.signal?.aborted) {
       const [id,b,delay] = queue.shift();
       await run(id,b.company,delay,()=>harvest(b,fetchBoard,{previous:store.priorJobs(id),now,budget:config.detailBudget??25}));
       if (pace && queue.length) await sleep(pace);
@@ -168,6 +198,7 @@ export async function scan(store, config, options = {}) {
   await Promise.all(Array.from({length:4},worker));
   store.transaction(()=>{
     results.forEach(commit);
+    wake();
     const detected=options.now??Date.now();
     const opened=store.reconcile(ids,prior,detected);
     store.rematch('default',config,detected,opened);

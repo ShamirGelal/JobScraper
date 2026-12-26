@@ -2,7 +2,19 @@
   "graduation": "2029-05",
   "preferredTerm": "Summer 2027",
   "classYear": 1,
-  "boardMinutes": 5,
+  "priorityMinutes": 2,
+  "boardMinutes": 10,
+  "priorityBoards": [
+    "greenhouse:appian",
+    "greenhouse:twosixtechnologies",
+    "greenhouse:thenuclearcompany",
+    "greenhouse:bti36021",
+    "greenhouse:andurilindustries",
+    "lever:palantir",
+    "ashby:shield",
+    "ashby:skydio"
+  ],
+  "lowPriorityBoards": [],
   "detailBudget": 12,
   "customDetailBudget": 6,
   "customHosts": [
@@ -32,7 +44,7 @@
     "jobs.bytedance.com",
     "lifeattiktok.com"
   ],
-  "discoveredMinutes": 20,
+  "discoveredMinutes": 30,
   "feedMinutes": 30,
   "autoBoardLimit": 75,
   "firecrawlBoardLimit": 15,

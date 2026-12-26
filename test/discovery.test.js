@@ -143,7 +143,7 @@ test('watch discovers a past advertiser, fetches once, uses full inventory and a
   assert.equal(db.listings('second').length,2);
   assert.ok(db.listings().every(j=>!j.pending));
   jobs.push(item('acme','C'));
-  await scan(db,cfg,{...opts,now:start+1200000});
+  await scan(db,cfg,{...opts,now:start+config.discoveredMinutes*60000});
   const alerted=[];
   await deliver(db,job=>alerted.push(job.id),log);
   assert.deepEqual(alerted,['ashby:acme-c']);
@@ -247,7 +247,7 @@ test('watch rotates through the verified backlog and checks priority boards firs
   const opts=mock();
   await scan(db,cfg,opts);
   assert.equal(opts.hits.filter(u=>u.startsWith(api))[0],api+'first');
-  assert.equal(db.registry().filter(b=>b.good).length,61);
+  assert.equal(db.registry().filter(b=>b.good).length,60);
   await scan(db,cfg,{...opts,now:start+30000});
   assert.equal(db.registry().filter(b=>b.good).length,81);
 });

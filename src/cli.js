@@ -9,6 +9,7 @@ import {notify} from './notify.js';
 import {dashboard} from './dashboard.js';
 import {acquire,release} from './lock.js';
 import {discoveryStatus} from './discovery/registry.js';
+import {nextDelay} from './schedule.js';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const dir=join(root,'.radar');
@@ -39,8 +40,8 @@ async function main() {
     console.log('Test completed via '+await notify());
     return;
   }
-  if (!['once','status','watch'].includes(mode)) throw Error('Choose watch, once, status or notify');
-  if (mode==='status' && !existsSync(filename)) {
+  if (!['once','status','watch','history'].includes(mode)) throw Error('Choose watch, once, status, history or notify');
+  if (['history','status'].includes(mode) && !existsSync(filename)) {
     console.log('No scan yet. Run npm start.');
     return;
   }
@@ -49,6 +50,19 @@ async function main() {
   if (existsSync(join(root,'.env'))) process.loadEnvFile(join(root,'.env'));
   mkdirSync(dir,{recursive:true});
   const store=new Store(filename);
+  if (mode==='history') {
+    try {
+      const events=store.events({profile:'default',limit:100,excludeBaseline:!process.argv.includes('--baseline')});
+      if(!events.length) console.log('No matching changes yet.');
+      for(const e of events) {
+        const fields=e.changed.length?' ('+e.changed.join(', ')+')':'';
+        const label=e.baseline?'baseline':e.type;
+        console.log([new Date(e.at).toISOString(),label+fields,e.company,e.title,e.url]
+          .map(value=>String(value).replace(/[\x00-\x1f\x7f-\x9f]/g,' ')).join('\t'));
+      }
+    } finally {store.close();}
+    return;
+  }
   if (mode==='status') {status(store,config);store.close();return;}
   acquire(store);
   const stop=new AbortController();
@@ -61,13 +75,15 @@ async function main() {
   try {
     do {
       const warnings=new Map();
-      const result=await scan(store,config,{force:!live,signal:stop.signal,log:line=>{
+      const result=await scan(store,config,{force:!live,watch:live,signal:stop.signal,log:line=>{
         const parts=line.split(' — ');
         if (parts.length===1) console.log(line);
         else warnings.set(parts[1],(warnings.get(parts[1])||0)+1);
       }});
       for (const [warning,n] of warnings) console.warn(n+' source(s): '+warning);
-      if (result.checked || !opened) {
+      const {sent,remaining}=await deliver(store,notify);
+      if (sent) console.log('Sent '+sent+' desktop alert(s).');
+      if (result.checked || !opened || sent) {
         dashboard(store,page,config,{live});
         const jobs=store.listings();
         console.log(new Date().toLocaleString()+' | '+result.checked+' checked, '+result.failed+' failed, '+jobs.length+' matches.');
@@ -81,16 +97,11 @@ async function main() {
           opened=true;
         }
       }
-      const {sent,remaining}=await deliver(store,notify);
-      if (sent) {
-        console.log('Sent '+sent+' desktop alert(s).');
-        dashboard(store,page,config,{live});
-      }
       if (!live) {
         if (remaining || result.failed || !store.status().some(s=>s.good && !s.failures && !s.id.startsWith('search-'))) process.exitCode=1;
         break;
       }
-      if (!stop.signal.aborted) await sleep(30000,null,{signal:stop.signal}).catch(e=>{if(e.name!=='AbortError')throw e});
+      if (!stop.signal.aborted) await sleep(nextDelay(store),null,{signal:stop.signal}).catch(e=>{if(e.name!=='AbortError')throw e});
     } while(!stop.signal.aborted);
   } finally {
     if (live && opened) dashboard(store,page,config,{live:false});

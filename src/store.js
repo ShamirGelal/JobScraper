@@ -2,6 +2,8 @@ import {DatabaseSync} from 'node:sqlite';
 import {boardFromURL,boardId,jobKey} from './identity.js';
 import {boardURL} from './providers/index.js';
 import {match} from './match.js';
+import {installLifecycle,reconcile,events,eventColumns,eventFields} from './lifecycle.js';
+import {createHash} from 'node:crypto';
 
 export class Store {
   constructor(path) {
@@ -16,6 +18,7 @@ export class Store {
         'CREATE TABLE IF NOT EXISTS matches (profile TEXT, id TEXT, fit TEXT NOT NULL, pending INTEGER NOT NULL, PRIMARY KEY(profile,id));'+
         'CREATE TABLE IF NOT EXISTS observations (source TEXT, checked INTEGER, success INTEGER, listings INTEGER, missingDetails INTEGER, PRIMARY KEY(source,checked));');
       if(!this.meta('schema')) this.migrate();
+      installLifecycle(this.db);
     });
   }
 
@@ -91,6 +94,7 @@ export class Store {
   }
   success(source,label,now,interval,data) {
     const {jobs,...meta}=data;
+    const unique=new Set();
     if(jobs) {
       // Only a completed board enumeration can advance the absence counter.
       const absent=new Set(this.db.prepare('SELECT id FROM inventory WHERE source=? AND missing<2').all(source).map(r=>r.id));
@@ -99,60 +103,31 @@ export class Store {
       for(const job of jobs) {
         const id=job.id||jobKey(job.url);
         if(!id) throw Error('Missing normalized identity');
+        if(unique.has(id)) continue;
+        unique.add(id);
         absent.delete(id);
         upsert.run(source,id,JSON.stringify(job));
       }
       const miss=this.db.prepare('UPDATE inventory SET missing=missing+1 WHERE source=? AND id=?');
       for(const id of absent) miss.run(source,id);
+      // Identical inventory rows skip the update trigger. Track their observation
+      // without reading large descriptions or appending a history row for each poll.
+      this.db.prepare("UPDATE catalog SET lastSeen=?,change='seen' WHERE source=? AND closed IS NULL AND paused=0 "+
+        "AND id IN (SELECT id FROM inventory WHERE source=? AND missing=0)").run(now,source,source);
     }
     this.db.prepare('INSERT OR REPLACE INTO sources VALUES(?,?,?,?,?,0,?,?)')
       .run(source,label,now,now,now+interval,meta.warning||null,JSON.stringify(meta));
-    this.db.prepare('INSERT OR REPLACE INTO observations VALUES(?,?,1,?,?)').run(source,now,jobs?.length??null,meta.missingDetails??null);
+    this.db.prepare('INSERT OR REPLACE INTO observations VALUES(?,?,1,?,?)').run(source,now,jobs?unique.size:null,meta.missingDetails??null);
   }
 
-  reconcile(activeIds,prior,now) {
-    const sources=new Map(this.status().filter(r=>activeIds.has(r.id)&&r.good!==null).map(r=>[r.id,r]));
-    if(!sources.size && !this.meta('started')) return new Set();
-    const start=Number(this.meta('started')||now);
-    this.set('started',start);
-    const combined=new Map(),alertable=new Set(),newOpenings=new Set();
-    const active=new Set(this.db.prepare('SELECT id FROM catalog WHERE closed IS NULL').all().map(r=>r.id));
-    const rows=this.db.prepare('SELECT source,id,data,missing FROM inventory WHERE missing<2').iterate();
-    for(const r of rows) {
-      const source=sources.get(r.source);
-      if(!source) continue;
-      const job=JSON.parse(r.data), feed=r.source==='simplify';
-      if(!r.missing && (prior.has(r.source)||(!feed && job.provider!=='workday' && Date.parse(job.postedAt)>start))) alertable.add(r.id);
-      if(feed) {
-        const b=boardFromURL(job.url);
-        const owner=b && sources.get(boardId(b));
-        if(owner && this.db.prepare('SELECT 1 FROM inventory WHERE source=? AND id=?').get(owner.id,r.id)
-          && (!owner.failures || !job.posted || Date.parse(job.posted)<=owner.good)) continue;
-      }
-      const old=combined.get(r.id);
-      if(old && !old.missing && (feed||r.missing)) continue;
-      combined.set(r.id,{source:r.source,missing:r.missing,lastSeen:source.good});
-    }
-    const upsert=this.db.prepare('INSERT INTO catalog VALUES(?,?,?,?,?,NULL) ON CONFLICT(id) DO UPDATE SET '+
-      'source=excluded.source,seen=CASE WHEN catalog.closed IS NULL THEN catalog.seen ELSE excluded.seen END,'+
-      'lastSeen=MAX(catalog.lastSeen,excluded.lastSeen),closed=NULL');
-    for(const [id,row] of combined) {
-      if(row.missing && !active.has(id)) continue;
-      if(!active.has(id) && alertable.has(id)) newOpenings.add(id);
-      upsert.run(id,row.source,now,now,row.missing?0:row.lastSeen);
-      active.delete(id);
-    }
-    const close=this.db.prepare('UPDATE catalog SET closed=? WHERE id=?');
-    const clear=this.db.prepare('DELETE FROM matches WHERE id=?');
-    for(const id of active){close.run(now,id);clear.run(id);}
-    this.db.prepare('DELETE FROM observations WHERE checked<?').run(now-30*86400000);
-    return newOpenings;
-  }
+  reconcile(activeIds,prior,now) {return reconcile(this,activeIds,prior,now);}
+  events(options) {return events(this.db,options);}
 
   catalog({closed=false}={}) {
-    const sql='SELECT c.*,i.data,i.missing,s.failures,s.good FROM catalog c JOIN inventory i ON i.id=c.id AND i.source=c.source '+
-      'JOIN sources s ON s.id=c.source '+(closed?'':'WHERE c.closed IS NULL ')+'ORDER BY c.seen DESC';
-    return this.db.prepare(sql).all().map(r=>({...JSON.parse(r.data),id:r.id,seen:r.seen,
+    const sql=`SELECT c.*,${eventColumns},i.data,i.missing,s.failures,s.good FROM catalog c
+      JOIN inventory i ON i.id=c.id AND i.source=c.source JOIN sources s ON s.id=c.source
+      LEFT JOIN events e ON e.seq=c.latest WHERE c.paused=0 ${closed?'':'AND c.closed IS NULL'} ORDER BY c.seen DESC`;
+    return this.db.prepare(sql).all().map(r=>({...JSON.parse(r.data),...eventFields(r),id:r.id,seen:r.seen,
       firstSeenAt:new Date(r.firstSeen).toISOString(),lastSeenAt:new Date(r.lastSeen).toISOString(),
       active:r.closed===null,missing:!!r.missing,stale:!!r.failures,lastCheck:r.good}));
   }
@@ -163,9 +138,21 @@ export class Store {
     for(const r of selected) if(!r.failures) unavailable.delete(r.kind);
     const remove=this.db.prepare('DELETE FROM matches WHERE profile=? AND id=?');
     const save=this.db.prepare('INSERT INTO matches VALUES(?,?,?,?) ON CONFLICT(profile,id) DO UPDATE SET fit=excluded.fit WHERE matches.fit!=excluded.fit');
-    for(const job of this.catalog()) {
+    // A missed generation, a new day, or changed preferences require a full pass.
+    // Otherwise avoid decoding and matching the entire fleet on every short poll.
+    const generation=Number(this.meta('generation')||0);
+    const stamp='match:'+profile;
+    const prior=JSON.parse(this.meta(stamp)||'{}');
+    const signature=createHash('sha256').update(JSON.stringify([config,Math.floor(now/86400000)])).digest('hex');
+    const health=JSON.stringify([[...failed],[...unavailable]]);
+    const incremental=generation===prior.generation+1 && signature===prior.signature;
+    const scope=incremental?"AND (c.generation=?"+(health===prior.health?'':" OR c.source='simplify'")+")":'';
+    const rows=this.db.prepare(`SELECT c.id,i.data FROM catalog c JOIN inventory i ON c.id=i.id AND c.source=i.source
+      WHERE c.closed IS NULL AND c.paused=0 ${scope}`);
+    for(const row of rows.iterate(...(incremental?[generation]:[]))) {
+      const job=JSON.parse(row.data);
       const fit=match(job,config,now);
-      if(!fit) {remove.run(profile,job.id);continue;}
+      if(!fit) {remove.run(profile,row.id);continue;}
       if(job.provider==='simplify') {
         const board=boardFromURL(job.url);
         if(board && (failed.has(boardId(board))||unavailable.has(board.kind))) {
@@ -173,15 +160,20 @@ export class Store {
           fit.flags.unshift(label+' unreachable. Verify link');
         }
       }
-      save.run(profile,job.id,JSON.stringify(fit),Number(openings.has(job.id)));
+      save.run(profile,row.id,JSON.stringify(fit),Number(openings.has(row.id)));
     }
+    this.db.prepare(`INSERT OR IGNORE INTO event_profiles SELECT m.profile,c.latest FROM catalog c
+      JOIN matches m ON c.id=m.id JOIN events e ON e.seq=c.latest
+      WHERE c.generation=? AND m.profile=? AND e.at=?`).run(generation,profile,now);
+    this.set(stamp,JSON.stringify({generation,signature,health}));
   }
   listings(profile='default') {
-    const sql='SELECT c.id,c.seen,i.data,i.missing,s.failures,s.good,m.fit,m.pending FROM matches m JOIN catalog c ON m.id=c.id '+
-      'JOIN inventory i ON c.id=i.id AND c.source=i.source JOIN sources s ON s.id=c.source WHERE c.closed IS NULL AND m.profile=? ORDER BY c.seen DESC';
+    const sql=`SELECT c.id,c.seen,${eventColumns},i.data,i.missing,s.failures,s.good,m.fit,m.pending FROM matches m JOIN catalog c ON m.id=c.id
+      JOIN inventory i ON c.id=i.id AND c.source=i.source JOIN sources s ON s.id=c.source LEFT JOIN events e ON e.seq=c.latest
+      WHERE c.closed IS NULL AND c.paused=0 AND m.profile=? ORDER BY c.seen DESC`;
     return this.db.prepare(sql).all(profile).map(r=>{
       const {description,...job}=JSON.parse(r.data);
-      return {...job,...JSON.parse(r.fit),id:r.id,seen:r.seen,pending:r.pending,missing:!!r.missing,stale:!!r.failures,lastCheck:r.good};
+      return {...job,...JSON.parse(r.fit),...eventFields(r),id:r.id,seen:r.seen,pending:r.pending,missing:!!r.missing,stale:!!r.failures,lastCheck:r.good};
     });
   }
   sent(id,profile='default'){this.db.prepare('UPDATE matches SET pending=0 WHERE profile=? AND id=?').run(profile,id);}
