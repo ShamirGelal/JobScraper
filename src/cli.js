@@ -1,3 +1,4 @@
+import {startNotifications} from './notifications.js';
 import {spawn} from 'node:child_process';
 import {existsSync, mkdirSync,readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -5,7 +6,6 @@ import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {assess} from './match.js';
 import {readProfile} from './profile.js';
-import {loadRanker} from './resume.js';
 import {Store} from './store.js';
 import {scan, deliver, validate, configuredBoards} from './scan.js';
 import {notify} from './notify.js';
@@ -21,9 +21,19 @@ const filename=join(dir,'radar.sqlite');
 const mode=process.argv[2] || 'watch';
 const live=mode==='watch';
 
+function openDashboard() {
+  console.log('Dashboard:',page);
+  if (process.argv.includes('--open') && process.platform==='win32') {
+    const browser=spawn('explorer.exe',[page],{detached:true,stdio:'ignore',windowsHide:true});
+    browser.on('error',()=>console.warn('Open the dashboard using the path shown above.'));
+    browser.unref();
+  }
+}
+
 function status(store,config) {
   const ids=new Set(JSON.parse(store.meta('ids')||'[]'));
   const active=store.status().filter(s=>ids.has(s.id));
+  console.log('Notifications:',store.notificationsEnabled()?'on':'off');
   const jobs=store.listings(), time=Number(store.meta('lastScan'));
   console.log('Last scan:',time ? new Date(time).toLocaleString() : 'never');
   console.log(active.filter(s=>s.good&&!s.failures).length+'/'+active.length+' sources responding');
@@ -43,8 +53,8 @@ async function main() {
     console.log('Test completed via '+await notify());
     return;
   }
-  if (!['once','status','watch','history','eligibility'].includes(mode)) throw Error('Choose watch, once, status, history, eligibility or notify');
-  if (['history','status','eligibility'].includes(mode) && !existsSync(filename)) {
+  if (!['once','status','watch','history','eligibility','dashboard'].includes(mode)) throw Error('Choose watch, dashboard, once, status, history, eligibility or notify');
+  if (['history','status','eligibility','dashboard'].includes(mode) && !existsSync(filename)) {
     console.log('No scan yet. Run npm start.');
     return;
   }
@@ -84,6 +94,26 @@ async function main() {
     return;
   }
   if (mode==='status') {status(store,config);store.close();return;}
+  if(mode==='dashboard') {
+    // A saved dashboard can change the switch without fetching or sending.
+    // Yield to the regular monitor as soon as it acquires the writer lock.
+    let controls;
+    try {
+      controls=await startNotifications(store);
+      if(Number(store.meta('pid'))) throw Error('Radar is already running. Use its live dashboard.');
+      dashboard(store,page,config,{controls});
+      openDashboard();
+      console.log('Saved matches only. Start the monitor for scans and alerts.');
+      await new Promise(resolve=>{
+        const check=setInterval(()=>{if(Number(store.meta('pid'))) finish();},1000);
+        function finish(){clearInterval(check);resolve();}
+        process.once('SIGINT',finish);
+        process.once('SIGTERM',finish);
+      });
+      if(!Number(store.meta('pid'))) dashboard(store,page,config);
+    } finally {controls?.close();store.close();}
+    return;
+  }
   acquire(store);
   const stop=new AbortController();
   process.on('SIGINT',()=>stop.abort());
@@ -91,9 +121,19 @@ async function main() {
   console.log('Internship Radar | '+configuredBoards(config).length+' configured boards + discovery');
   if (live) console.log('Keep this window running. Press Ctrl+C to stop.');
   console.log('The first successful scan of each source saves current matches without alerting for the backlog.');
-  let opened=false;
-  let rank;
+  let opened=false,controls;
   try {
+    if(live) {
+      try {controls=await startNotifications(store);}
+      catch {console.warn('Notification switch unavailable. Check local network permissions.');}
+      const initial=dashboard(store,page,config,{live,controls});
+      openDashboard();
+      if(process.argv.includes('--open') && controls && initial.some(j=>j.pending)) {
+        console.log('Queued alerts will start in 15 seconds. Use the dashboard switch to mute them.');
+        await sleep(15000,null,{signal:stop.signal}).catch(e=>{if(e.name!=='AbortError')throw e;});
+        if(stop.signal.aborted) return;
+      }
+    }
     do {
       const warnings=new Map();
       const result=await scan(store,config,{force:!live,watch:live,signal:stop.signal,log:line=>{
@@ -105,19 +145,10 @@ async function main() {
       const {sent,remaining}=await deliver(store,notify);
       if (sent) console.log('Sent '+sent+' desktop alert(s).');
       if (result.checked || !opened || sent) {
-        // Deliver first. The dashboard is the only consumer of the full ranking.
-        if (!opened) rank=loadRanker(join(dir,'resume.json'));
-        const jobs=dashboard(store,page,config,{live,rank});
+        const jobs=dashboard(store,page,config,{live,controls});
         console.log(new Date().toLocaleString()+' | '+result.checked+' checked, '+result.failed+' failed, '+jobs.length+' matches.');
-        if (!opened) {
-          console.log('Dashboard:',page);
-          if (process.argv.includes('--open') && process.platform==='win32') {
-            const browser=spawn('explorer.exe',[page],{detached:true,stdio:'ignore',windowsHide:true});
-            browser.on('error',()=>console.warn('Open the dashboard using the path shown above.'));
-            browser.unref();
-          }
-          opened=true;
-        }
+        if(!live) console.log('Dashboard:',page);
+        opened=true;
       }
       if (!live) {
         if (remaining || result.failed || !store.status().some(s=>s.good && !s.failures && !s.id.startsWith('search-'))) process.exitCode=1;
@@ -126,7 +157,8 @@ async function main() {
       if (!stop.signal.aborted) await sleep(nextDelay(store),null,{signal:stop.signal}).catch(e=>{if(e.name!=='AbortError')throw e});
     } while(!stop.signal.aborted);
   } finally {
-    try {if (live && opened) dashboard(store,page,config,{live:false,rank});}
+    controls?.close();
+    try {if (live) dashboard(store,page,config,{live:false});}
     finally {release(store);}
   }
 }

@@ -47,6 +47,17 @@ export class Store {
     this.set('schema',2);
   }
   close(){this.db.close();}
+  notificationEpoch=0;
+  notificationsEnabled(){return this.meta('notifications')!=='off';}
+  setNotifications(enabled) {
+    if(enabled===this.notificationsEnabled()) return;
+    this.transaction(()=>{
+      this.set('notifications',enabled?'on':'off');
+      if(!enabled) this.db.exec("UPDATE matches SET pending=0 WHERE profile='default' AND pending=1");
+    });
+    // An in-flight delivery must not restart an old batch after a quick off/on.
+    this.notificationEpoch++;
+  }
   meta(key){return this.db.prepare('SELECT value FROM settings WHERE name=?').get(key)?.value;}
   set(key,value){this.db.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').run(key,String(value));}
   transaction(fn){
@@ -139,6 +150,7 @@ export class Store {
     return prior.signature!==this.matchSignature(config,now);
   }
   rematch(profile,config,now=Date.now(),openings=new Set()) {
+    const alerts=profile!=='default'||this.notificationsEnabled();
     const selected=this.registry().filter(r=>r.selected);
     const failed=new Set(selected.filter(r=>r.failures).map(r=>r.id));
     const unavailable=new Set(selected.map(r=>r.kind));
@@ -167,20 +179,19 @@ export class Store {
           fit.flags.unshift(label+' unreachable. Verify link');
         }
       }
-      save.run(profile,row.id,JSON.stringify(fit),Number(openings.has(row.id)));
+      save.run(profile,row.id,JSON.stringify(fit),Number(alerts && openings.has(row.id)));
     }
     this.db.prepare(`INSERT OR IGNORE INTO event_profiles SELECT m.profile,c.latest FROM catalog c
       JOIN matches m ON c.id=m.id JOIN events e ON e.seq=c.latest
       WHERE c.generation=? AND m.profile=? AND e.at=?`).run(generation,profile,now);
     this.set(stamp,JSON.stringify({generation,signature,health}));
   }
-  listings(profile='default',{pendingOnly=false,rank}={}) {
+  listings(profile='default',{pendingOnly=false}={}) {
     const sql=`SELECT c.id,c.seen,${eventColumns},i.data,i.missing,s.failures,s.good,m.fit,m.pending FROM matches m JOIN catalog c ON m.id=c.id
       JOIN inventory i ON c.id=i.id AND c.source=i.source JOIN sources s ON s.id=c.source LEFT JOIN events e ON e.seq=c.latest
       WHERE c.closed IS NULL AND c.paused=0 AND m.profile=? ${pendingOnly?'AND m.pending=1':''} ORDER BY c.seen DESC`;
     return this.db.prepare(sql).all(profile).map(r=>{
       const {description,...job}=JSON.parse(r.data);
-      if(rank) job.resume=rank({...job,id:r.id,description});
       return {...job,...JSON.parse(r.fit),...eventFields(r),id:r.id,seen:r.seen,pending:r.pending,missing:!!r.missing,stale:!!r.failures,lastCheck:r.good};
     });
   }
