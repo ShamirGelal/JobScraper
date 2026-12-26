@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {assess} from './match.js';
 import {readProfile} from './profile.js';
+import {loadRanker} from './resume.js';
 import {Store} from './store.js';
 import {scan, deliver, validate, configuredBoards} from './scan.js';
 import {notify} from './notify.js';
@@ -91,6 +92,7 @@ async function main() {
   if (live) console.log('Keep this window running. Press Ctrl+C to stop.');
   console.log('The first successful scan of each source saves current matches without alerting for the backlog.');
   let opened=false;
+  let rank;
   try {
     do {
       const warnings=new Map();
@@ -103,8 +105,9 @@ async function main() {
       const {sent,remaining}=await deliver(store,notify);
       if (sent) console.log('Sent '+sent+' desktop alert(s).');
       if (result.checked || !opened || sent) {
-        dashboard(store,page,config,{live});
-        const jobs=store.listings();
+        // Deliver first. The dashboard is the only consumer of the full ranking.
+        if (!opened) rank=loadRanker(join(dir,'resume.json'));
+        const jobs=dashboard(store,page,config,{live,rank});
         console.log(new Date().toLocaleString()+' | '+result.checked+' checked, '+result.failed+' failed, '+jobs.length+' matches.');
         if (!opened) {
           console.log('Dashboard:',page);
@@ -123,8 +126,8 @@ async function main() {
       if (!stop.signal.aborted) await sleep(nextDelay(store),null,{signal:stop.signal}).catch(e=>{if(e.name!=='AbortError')throw e});
     } while(!stop.signal.aborted);
   } finally {
-    if (live && opened) dashboard(store,page,config,{live:false});
-    release(store);
+    try {if (live && opened) dashboard(store,page,config,{live:false,rank});}
+    finally {release(store);}
   }
 }
 main().catch(error=>{console.error(error.message);process.exitCode=1;});

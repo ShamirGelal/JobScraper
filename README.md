@@ -15,6 +15,10 @@ The monitor needs an awake PC, an interactive signed-in Windows session and an i
 
 **Internship-Radar.html** is a separate offline preview from December 23, 2026. It contains leads from the [Simplify and Pitt CSC feed snapshot](https://github.com/SimplifyJobs/Summer2027-Internships/tree/2b3c2090935499ed04746556a76d07660091af56) and never starts monitoring. The live dashboard is **.radar/matches.html**. Refresh it manually while browsing results. It refreshes automatically near the top when the page is idle.
 
+## Rank matches against your résumé
+
+Run `npm run resume:import -- "C:\path\resume.txt"` with a text, Markdown or LaTeX résumé. Check the extracted terms in `.radar/resume.json` and add your career interests. You can also [enter a profile manually](docs/PHASE6.md). Restart Radar and choose **Best résumé fit** on the dashboard. Expand a score to see the evidence behind it. Eligibility and alerts work independently of the score.
+
 ## Terminal commands
 
 Run these commands from the project directory in PowerShell.
@@ -26,6 +30,9 @@ Run these commands from the project directory in PowerShell.
 | `npm run scan` | Run one scan, respecting failure backoff and the Firecrawl schedule |
 | `npm run status` | Inspect source errors, pending notifications and saved matches |
 | `npm run eligibility -- Appian` | Explain decisions for saved target roles, including exclusions. Omit Appian to check all employers |
+| `npm run resume` | Show the 20 highest résumé scores offline. Optionally filter with `-- Appian` |
+| `npm run resume -- --dashboard` | Refresh the dashboard from saved jobs with the monitor stopped |
+| `npm run evaluate:resume` | Compare ranking methods on fictional résumés and job descriptions |
 | `npm run history` | Inspect the latest 100 changes to matches, including closures |
 | `npm run boards -- priority greenhouse:appian high` | Save a polling priority locally. Choose high, normal, low or auto |
 | `npm run boards -- list` | List known boards, state, interval, latest success and errors |

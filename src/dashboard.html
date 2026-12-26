@@ -37,6 +37,8 @@ button,select,summary{cursor:pointer}button:hover,a:hover{background:#e9f5ef}but
 button b{margin-left:9px;font-variant-numeric:tabular-nums}
 .panel{background:#fff;border:1px solid var(--line);border-radius:13px;overflow:hidden}
 .filters{gap:12px;padding:17px 20px;flex-wrap:wrap}input{flex:1;min-width:min(100%,235px)}select{max-width:100%}
+.filters:has(#fit:not([hidden])) input{flex-basis:100%}
+.filters select{flex-grow:1}
 .bar{justify-content:space-between;padding:9px 21px;background:#f6f9f9;border-block:1px solid var(--line);font-size:13px;color:var(--dim)}
 article{display:grid;grid-template-columns:minmax(240px,1.6fr) minmax(155px,1fr) minmax(138px,.85fr) auto;gap:21px;align-items:center;padding:19px 21px}
 article+article{border-top:1px solid var(--line)}article>*{overflow-wrap:anywhere}article:hover{background:#fcfdfd}
@@ -48,6 +50,18 @@ a{color:var(--green);text-decoration:none;font-weight:600;white-space:nowrap}art
 details{margin-top:20px;border:1px solid var(--line);border-radius:10px;background:white;padding:14px 20px}
 summary{font-weight:600}#boards>div{display:flex;justify-content:space-between;gap:14px;border-top:1px solid var(--line);padding:10px 0;flex-wrap:wrap}
 #boards{margin-top:12px;font-size:14px}footer{margin-top:22px}.empty{padding:36px 22px;text-align:center}
+.fit{grid-column:1/-1;margin:0;padding:0;background:#f6f9f9;font-size:14px}
+.fit summary{padding:10px 13px;color:var(--green)}
+.fit summary:hover{background:#edf5f2;border-radius:10px}
+.fit strong{font-size:16px;font-variant-numeric:tabular-nums}
+.fit .label{margin:0 0 0 8px;vertical-align:1px}
+.fit .hint{font-weight:400;margin-left:12px}
+.evidence{border-top:1px solid var(--line);padding:12px 14px}
+.evidence p{font-size:13px;margin:0 0 10px}
+.factor{display:grid;grid-template-columns:minmax(150px,1fr) auto minmax(0,3fr);gap:16px;padding:9px 0;border-top:1px solid var(--line)}
+.factor b{font-variant-numeric:tabular-nums}.factor small{margin:0}
+.factor span{color:var(--dim)}
+@media(max-width:600px){.factor{grid-template-columns:1fr auto;gap:4px}.factor>div:last-child{grid-column:1/-1}.fit .hint{display:block;margin:3px 0 0}.fit .label{margin-left:4px}}
 @media(max-width:870px){article{grid-template-columns:1fr 1fr;gap:10px}.firm{grid-column:1/-1}.logo{display:none}article a{justify-self:start}main,header>div{padding-inline:16px}.filters>*{flex:1 1 100%}.split{align-items:flex-start;flex-direction:column}nav button{font-size:14px}}
 </style>
 </head>
@@ -78,6 +92,8 @@ Internship Radar</div><span id="time"></span></div></header>
 <select id="area" aria-label="Field"><option value="">All fields</option></select>
 <select id="term" aria-label="Term"><option value="">All terms</option></select>
 <select id="eligibility" aria-label="Eligibility"><option value="">All eligibility</option><option value="compatible">No conflicts found</option><option value="review">Needs review</option></select>
+<select id="fit" aria-label="Minimum résumé fit" hidden><option value="">All fit scores</option><option value="50">Fit 50+</option><option value="70">Fit 70+</option><option value="85">Fit 85+</option></select>
+<select id="evidence" aria-label="Résumé fit evidence" hidden><option value="">All evidence</option><option value="description">Description signals</option><option value="limited">Limited evidence</option></select>
 <select id="sort" aria-label="Sort"><option value="priority">Priority first</option><option value="new">Newest discoveries</option><option value="date">Latest source dates</option><option value="change">Recently changed</option></select>
 </div>
 <div class="bar"><span id="results" aria-live="polite"></span><span id="source"></span></div>
@@ -150,6 +166,11 @@ for(const area of [...new Set(jobs.map(j=>j.area))].sort())$('area').add(new Opt
 for(const term of new Set([data.preferred,...jobs.flatMap(j=>j.term.split(' / ')).sort()])) $('term').add(new Option(term,term));
 let group=0,limit=40;
 const controls=['q','term','area','eligibility','sort'];
+if(!data.sample && jobs.some(j=>j.resume)){
+  $('fit').hidden=$('evidence').hidden=false;
+  $('sort').add(new Option('Best résumé fit','fit'));
+  controls.push('fit','evidence');
+}
 try{
   const saved=JSON.parse(sessionStorage.getItem('radar:'+location.pathname));
   if(saved){for(const id of controls)if(id==='q'||[...$(id).options].some(o=>o.value===saved[id]))$(id).value=saved[id];group=groups[saved.group]?saved.group:0}
@@ -160,6 +181,30 @@ groups.forEach(([label,predicate],i)=>{
   button.onclick=()=>{group=i;limit=40;draw()};$('tabs').append(button);
 });
 const colors=[['#dff1ef','#155646'],['#e3ebfa','#2b5286'],['#f0e9f7','#623b77'],['#f9eddc','#7e5113']];
+function resumeDetails(fit){
+  const details=el('details','','fit');
+  const summary=el('summary','Résumé fit ');
+  summary.append(el('strong',fit.score+'/100'));
+  if(fit.coverage==='limited')summary.append(el('span','Limited evidence','label warn'));
+  if(fit.matched.length)summary.append(el('span',fit.matched.slice(0,4).join(' · ')+(fit.matched.length>4?' +'+(fit.matched.length-4):''),'hint'));
+  const body=el('div','','evidence');
+  if(fit.coverage==='limited')body.append(el('p','The description has few or no recognized signals. Treat this score as preliminary.'));
+  body.append(el('p','Fit is a weighted average of keyword scores. A category with no recognized terms earns zero. Short postings may score lower. Eligibility is checked separately.'));
+  body.append(el('p','Unmatched terms may be optional or phrased differently on your résumé.'));
+  for(const part of fit.components){
+    const line=el('div','','factor');
+    const name=el('div',part.label);
+    name.append(el('small',part.weight+'% weight'));
+    const terms=el('div','');
+    if(part.matched.length)terms.append(el('div','Matched · '+part.matched.join(', ')));
+    if(part.missing.length)terms.append(el('span','Unmatched · '+part.missing.join(', ')));
+    if(!part.matched.length&&!part.missing.length)terms.append(el('span','No recognized terms in posting'));
+    line.append(name,el('b',part.score+'/100'),terms);
+    body.append(line);
+  }
+  details.append(summary,body);
+  return details;
+}
 function row(job){
   const item=el('article',''),firm=el('div','','firm'),title=el('div','');
   const logo=el('div',job.company.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase(),'logo');
@@ -186,6 +231,7 @@ function row(job){
   if(job.flags.length)when.append(el('small',job.flags.join(' · ')));
   const link=el('a','View job ↗');link.href=job.url;link.target='_blank';link.rel='noopener noreferrer';link.setAttribute('aria-label','View '+job.title+' at '+job.company);
   item.append(firm,where,when,link);
+  if(!data.sample && job.resume)item.append(resumeDetails(job.resume));
   return item;
 }
 function draw(){
@@ -193,10 +239,17 @@ function draw(){
   try{sessionStorage.setItem('radar:'+location.pathname,JSON.stringify({...state,group}))}catch{}
   [...$('tabs').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===group));
   const search=state.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const rows=jobs.filter(j=>groups[group][1](j)&&(!state.eligibility||j.eligibility===state.eligibility)&&(!state.area || j.area===state.area)&&(!state.term || j.term.split(' / ').includes(state.term)|| (state.term===data.preferred&&j.preferred))&&search.every(w=>[j.company,j.title,j.area,...j.locations].join(' ').toLowerCase().includes(w)));
+  const fitScore=j=>j.resume?.score??-1;
+  const rows=jobs.filter(j=>groups[group][1](j)
+    &&(!state.fit || fitScore(j)>=Number(state.fit))
+    &&(!state.evidence || j.resume?.coverage===state.evidence)
+    &&(!state.eligibility||j.eligibility===state.eligibility)
+    &&(!state.area || j.area===state.area)
+    &&(!state.term || j.term.split(' / ').includes(state.term)|| (state.term===data.preferred&&j.preferred))
+    &&search.every(w=>[j.company,j.title,j.area,...j.locations].join(' ').toLowerCase().includes(w)));
   const byDate=j=>Date.parse(j.posted)||0;
   const change=j=>j.baseline?0:j.changedAt||0;
-  rows.sort((a,b)=> (state.sort==='change'?change(b)-change(a):0) || (state.sort==='priority' ? b.priority-a.priority : 0) || (state.sort==='date'||data.sample ? byDate(b)-byDate(a) : b.seen-a.seen) || byDate(b)-byDate(a) || a.company.localeCompare(b.company));
+  rows.sort((a,b)=> (state.sort==='fit'?fitScore(b)-fitScore(a):0) || (state.sort==='change'?change(b)-change(a):0) || (state.sort==='priority' ? b.priority-a.priority : 0) || (state.sort==='date'||data.sample ? byDate(b)-byDate(a) : b.seen-a.seen) || byDate(b)-byDate(a) || a.company.localeCompare(b.company));
   $('results').textContent=Math.min(limit,rows.length)+' of '+rows.length+' roles';
   $('source').textContent=data.sample?'Feed snapshot':'Local history';
   $('list').replaceChildren(...rows.slice(0,limit).map(row));
@@ -205,7 +258,7 @@ function draw(){
 }
 for(const id of controls)$(id).oninput=()=>{limit=40;draw()};
 $('more').onclick=()=>{limit+=40;draw()};draw();
-if(data.live)setInterval(()=>{if(!document.hidden&&document.activeElement===document.body&&scrollY<50&&!$('discovery').open&&!$('history').open)location.reload()},120000);
+if(data.live)setInterval(()=>{if(!document.hidden&&document.activeElement===document.body&&scrollY<50&&!$('discovery').open&&!$('history').open&&!document.querySelector('.fit[open]'))location.reload()},120000);
 </script>
 </body>
 </html>
