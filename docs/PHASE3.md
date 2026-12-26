@@ -57,4 +57,8 @@ Add a pair such as `["Example", "https://careers.example.com/jobs"]` to `discove
 
 The [first live validation](https://github.com/ShamirGelal/JobScraper/actions/runs/51871793348) found 10,479 candidate boards, checked 1,265 and verified 1,000 additional employers. It crossed 500 and 1,000 in the same run. Of those verified employers, 522 had a student posting in the sample. All six default sources returned leads. No iCIMS employer was counted.
 
+The [integrated check](https://github.com/ShamirGelal/JobScraper/actions/runs/51872718920/job/160373577252) on [1e00ab6](https://github.com/ShamirGelal/JobScraper/commit/1e00ab680a702a2c206c25c392c54f5c4db7cbaa) repeated the test from an empty database. Of 1,270 boards attempted, 1,000 distinct employers passed, including 519 with a student posting in the sample. They included 54 with Virginia signals and 72 matched to the startup directory. The check counted 334 Ashby, 330 Lever, 321 Greenhouse, six SmartRecruiters, five Oracle Cloud and four Workday employers.
+
+All 12 boards selected for a separate full monitoring check responded. The first sweep saved 112 student roles and 59 descriptions, with 53 descriptions still outstanding and zero alerts queued. This tests selection and the initial scan. It does not measure sustained polling of 1,000 boards, final application acceptance or delivery to a Windows desktop.
+
 An ordinary push to **phase-3-discovery** runs the offline tests. Adding `[discovery]` to the commit message also requests the full validation on a public repository. The workflow uploads only the public discovery report for 14 days. Phase 2's seven-day measurement is independent of this check.
