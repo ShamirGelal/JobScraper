@@ -36,6 +36,24 @@
   "feedMinutes": 30,
   "autoBoardLimit": 75,
   "firecrawlBoardLimit": 15,
+  "discovery": {
+    "enabled": true,
+    "target": 1000,
+    "batch": 8,
+    "refreshHours": 24,
+    "recheckDays": 14,
+    "virginia": [
+      ["Reinventing Geospatial", "https://jobs.lever.co/rgi"],
+      ["Redhorse Corporation", "https://jobs.lever.co/redhorsecorp"],
+      ["Fantom Corporation", "https://jobs.lever.co/fantom-corporation"],
+      ["SteerBridge", "https://jobs.lever.co/steerbridge"],
+      ["Clarity Innovations", "https://job-boards.greenhouse.io/clarityinnovates"],
+      ["Blue Sky Innovators", "https://job-boards.greenhouse.io/blueskyinnovators"],
+      ["Molg", "https://jobs.ashbyhq.com/molg"],
+      ["Fortreum", "https://jobs.ashbyhq.com/fortreum"],
+      ["Quartermaster", "https://jobs.ashbyhq.com/quartermaster"]
+    ]
+  },
   "firecrawl": {
     "enabled": false,
     "customDetailBudget": 0,
