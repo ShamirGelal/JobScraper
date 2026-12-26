@@ -16,6 +16,20 @@ h1{font-size:clamp(28px,3vw,37px);letter-spacing:-1.2px;font-weight:650}h2{font-
 p,.hint,small{color:var(--dim)}p{margin-top:5px}.hint,small{font-size:13px}
 #status{margin-top:15px;padding:11px 16px;background:#e1f2ec;border-radius:9px;color:#185b4c;font-size:14px}
 #status.caution{background:#fff0d6;color:#714a08}
+#history{margin-top:12px}#activity{max-height:320px;overflow:auto}
+#activity>div{display:grid;grid-template-columns:90px 1fr auto;align-items:baseline;gap:12px;padding-block:10px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#activity>div:first-child{margin-top:12px}#activity strong{color:var(--green);font-size:14px}
+#activity .closed{color:#805019}
+@media(max-width:600px){#activity>div{grid-template-columns:76px 1fr;gap:4px}#activity small{grid-column:2}}
+#discovery{margin-top:12px}
+#discovery summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+#discovery summary:before{content:'▸';color:var(--green)}
+#discovery[open] summary:before{content:'▾'}
+#coverage{flex:1;min-width:180px}
+#progress{accent-color:var(--green);width:min(100%,210px);height:10px}
+#channels{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:14px}
+#channels div{padding:12px;background:#f3f6f6;border-radius:8px;font-size:14px}
+#channels .warn{background:#fff1da}
 nav{margin:24px 0 16px;gap:9px;flex-wrap:wrap}
 button,input,select,a{font:inherit}
 button,select,input{background:#fff;border:1px solid #cddbdd;border-radius:8px;padding:10px 13px;color:#243e48}
@@ -45,13 +59,25 @@ Internship Radar</div><span id="time"></span></div></header>
 <main>
 <div class="split"><div><h1 id="title">Internship matches</h1><p>U.S. engineering internships and co-ops across all terms</p></div><span class="hint" id="count"></span></div>
 <div id="status" role="status"></div>
+<details id="history" hidden>
+<summary>Recent changes to matches</summary>
+<p class="hint">Latest 50 changes, excluding initial scans. Times show when Radar detected each change.</p>
+<div id="activity"></div>
+</details>
+<details id="discovery" hidden>
+<summary><span id="coverage"></span><progress id="progress" aria-label="Verified employer goal"></progress><span class="hint">Discovery sources</span></summary>
+<p id="discovery-note"></p>
+<div id="channels"></div>
+<p class="hint">A company can appear in multiple sources. Verification requires a posting with a description and an HTTPS link. It does not guarantee an internship is open.</p>
+<p class="hint">Board directory adapted from <a href="https://github.com/dougal-paw/ats-job-boards" target="_blank" rel="noopener noreferrer">Dougal Paw</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).</p>
+</details>
 <nav id="tabs" aria-label="Quick filters"></nav>
 <div class="panel">
 <div class="filters">
 <input id="q" type="search" aria-label="Search jobs" placeholder="Search roles, employers or locations">
 <select id="area" aria-label="Field"><option value="">All fields</option></select>
 <select id="term" aria-label="Term"><option value="">All terms</option></select>
-<select id="sort" aria-label="Sort"><option value="priority">Priority first</option><option value="new">Newest discoveries</option><option value="date">Latest source dates</option></select>
+<select id="sort" aria-label="Sort"><option value="priority">Priority first</option><option value="new">Newest discoveries</option><option value="date">Latest source dates</option><option value="change">Recently changed</option></select>
 </div>
 <div class="bar"><span id="results" aria-live="polite"></span><span id="source"></span></div>
 <div id="list"></div>
@@ -70,8 +96,38 @@ const jobs=data.jobs;
 const failed=data.sources.filter(s=>s.problem);
 const ok=data.sources.filter(s=>s.good && !s.failures);
 const pending=jobs.filter(j=>j.pending).length;
+const labels={new:'New',modified:'Modified',closed:'Closed',reopened:'Reopened'};
+if(!data.sample){
+  $('history').hidden=false;
+  for(const event of data.events){
+    const entry=el('div','');
+    const fields=event.changed.length?' · '+event.changed.join(', '):'';
+    entry.append(el('strong',labels[event.type],event.type),el('span',event.company+' — '+event.title+fields),el('small',date(event.at,true)));
+    $('activity').append(entry);
+  }
+  if(!data.events.length)$('activity').append(el('p','No changes since the first scan.'));
+}
+if(data.discovery && !data.sample){
+  const d=data.discovery;
+  $('discovery').hidden=false;
+  $('coverage').textContent=d.verified.toLocaleString()+' employers verified · Goal '+d.target.toLocaleString();
+  $('progress').max=d.target;
+  $('progress').value=d.verified;
+  $('discovery-note').textContent=d.monitored.toLocaleString()+' selected for monitoring · '+d.studentBoards.toLocaleString()+' with student postings in the sample · '+d.waiting.toLocaleString()+' awaiting retry';
+  const names={simplify:'Simplify',speedy:'SpeedyApply',alumni:'Past advertisers',directory:'Company directory',startups:'YC startups',virginia:'Virginia'};
+  for(const s of d.sources){
+    const search=s.id.startsWith('search-');
+    const tile=el('div','',s.problem?'warn':'');
+    const custom=s.id.startsWith('career-');
+    tile.append(el('strong',names[s.id]||(custom?'Career page ':'Firecrawl ')+(Number(s.id.slice(7))+1)),
+      el('small',s.problem||(search||custom?s.leads+' leads':(d.tagged[s.id]||0).toLocaleString()+' leads · '+(d.bySource[s.id]||0).toLocaleString()+' verified')),
+      el('small','Checked '+date(s.checked,true)));
+    $('channels').append(tile);
+  }
+}
 $('time').textContent=(data.sample?'Snapshot from ':'Last check ')+date(data.lastScan,true);
-$('count').textContent=new Set(jobs.map(j=>j.company)).size+' employers  ·  '+jobs.length+' matches';
+const employers=new Set(jobs.map(j=>j.company)).size;
+$('count').textContent=employers.toLocaleString()+(employers===1?' employer':' employers')+'  ·  '+jobs.length.toLocaleString()+(jobs.length===1?' match':' matches');
 if(data.sample){
   $('title').textContent='Internship preview';
   $('status').textContent='This snapshot includes listings the public feed marked active. Check eligibility and availability on the employer’s site. Run Start-Radar.cmd for live alerts.';
@@ -109,6 +165,11 @@ function row(job){
   [logo.style.background,logo.style.color]=colors[job.company.charCodeAt(0)%colors.length];
   title.append(el('h2',job.title),el('div',job.company,'company'),el('span',job.area,'label'));
   if(job.early)title.append(el('span','First-year signal','label local'));
+  if(!job.baseline && job.lastEvent && job.changedAt && data.lastScan-job.changedAt<86400000){
+    const badge=el('span',labels[job.lastEvent],'label local');
+    badge.title=date(job.changedAt,true)+(job.changed?.length?' · '+job.changed.join(', '):'');
+    title.append(badge);
+  }
   if(job.stale || job.missing)title.append(el('span',job.missing?'May have closed':'Check source','label warn'));
   firm.append(logo,title);
   const where=el('div',job.locations.slice(0,3).join(' / ')||'Location unspecified');
@@ -131,7 +192,8 @@ function draw(){
   const search=state.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const rows=jobs.filter(j=>groups[group][1](j)&&(!state.area || j.area===state.area)&&(!state.term || j.term.split(' / ').includes(state.term)|| (state.term===data.preferred&&j.preferred))&&search.every(w=>[j.company,j.title,j.area,...j.locations].join(' ').toLowerCase().includes(w)));
   const byDate=j=>Date.parse(j.posted)||0;
-  rows.sort((a,b)=> (state.sort==='priority' ? b.priority-a.priority : 0) || (state.sort==='date'||data.sample ? byDate(b)-byDate(a) : b.seen-a.seen) || byDate(b)-byDate(a) || a.company.localeCompare(b.company));
+  const change=j=>j.baseline?0:j.changedAt||0;
+  rows.sort((a,b)=> (state.sort==='change'?change(b)-change(a):0) || (state.sort==='priority' ? b.priority-a.priority : 0) || (state.sort==='date'||data.sample ? byDate(b)-byDate(a) : b.seen-a.seen) || byDate(b)-byDate(a) || a.company.localeCompare(b.company));
   $('results').textContent=Math.min(limit,rows.length)+' of '+rows.length+' roles';
   $('source').textContent=data.sample?'Feed snapshot':'Local history';
   $('list').replaceChildren(...rows.slice(0,limit).map(row));
@@ -140,7 +202,7 @@ function draw(){
 }
 for(const id of controls)$(id).oninput=()=>{limit=40;draw()};
 $('more').onclick=()=>{limit+=40;draw()};draw();
-if(data.live)setInterval(()=>{if(!document.hidden&&document.activeElement===document.body&&scrollY<50)location.reload()},120000);
+if(data.live)setInterval(()=>{if(!document.hidden&&document.activeElement===document.body&&scrollY<50&&!$('discovery').open&&!$('history').open)location.reload()},120000);
 </script>
 </body>
 </html>

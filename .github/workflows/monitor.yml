@@ -1,0 +1,36 @@
+name: Continuous monitoring
+on:
+  push:
+    branches: [phase-4, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm test
+      - run: npm run benchmark
+      - run: npm run history
+  live:
+    if: github.event.repository.private == false && (github.event_name == 'workflow_dispatch' || (github.ref_name == 'phase-4' && contains(github.event.head_commit.message, '[live]')))
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm run validate:monitor

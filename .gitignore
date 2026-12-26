@@ -5,3 +5,6 @@
 node_modules/
 *.zip
 *.log
+live-summary.json
+segment-*.json
+soak-report.json
