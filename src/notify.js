@@ -11,7 +11,7 @@ export async function notify(job) {
   const data = job ? {
     RADAR_TITLE: (job.company+' | '+job.title).slice(0,140),
     RADAR_BODY: [(job.locations.join(' / ') || 'Location unknown').slice(0,90),job.term,
-      job.flags[0],job.source==='Simplify'?'Feed lead':'Employer board'].filter(Boolean).join(' · '),
+      job.flags[0]||job.reasons?.[0],job.source==='Simplify'?'Feed lead':'Employer board'].filter(Boolean).join(' · '),
     RADAR_LINK: job.applicationUrl||job.url
   } : {
     RADAR_TITLE:'Internship Radar | Test alert',

@@ -1,7 +1,7 @@
 name: Continuous monitoring
 on:
   push:
-    branches: [phase-4, main]
+    branches: [phase-4, phase-5, main]
   workflow_dispatch:
 permissions:
   contents: read

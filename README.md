@@ -1,6 +1,6 @@
 # Internship Radar
 
-[Monitoring and change history](docs/PHASE4.md) · [Employer discovery](docs/PHASE3.md) · [Ingestion](docs/PHASE2.md)
+[Eligibility filtering](docs/PHASE5.md) · [Monitoring and change history](docs/PHASE4.md) · [Employer discovery](docs/PHASE3.md) · [Ingestion](docs/PHASE2.md)
 
 Get a Windows desktop alert when a watched employer publishes a matching U.S. internship. Search a local dashboard, filter VA, DC, MD and remote opportunities, and go straight to the posting. The project never submits applications.
 
@@ -25,6 +25,7 @@ Run these commands from the project directory in PowerShell.
 | `npm run notify` | Send one local test alert without fetching jobs |
 | `npm run scan` | Run one scan, respecting failure backoff and the Firecrawl schedule |
 | `npm run status` | Inspect source errors, pending notifications and saved matches |
+| `npm run eligibility -- Appian` | Explain decisions for saved target roles, including exclusions. Omit Appian to check all employers |
 | `npm run history` | Inspect the latest 100 changes to matches, including closures |
 | `npm run boards -- priority greenhouse:appian high` | Save a polling priority locally. Choose high, normal, low or auto |
 | `npm run boards -- list` | List known boards, state, interval, latest success and errors |
@@ -37,7 +38,7 @@ Run these commands from the project directory in PowerShell.
 | `npm run benchmark` | Exercise 1,000 synthetic boards over 30 simulated minutes |
 | `npm run validate:monitor` | Poll eight public boards twice, two minutes apart, with a test notification receiver |
 
-Run only one monitoring or scanning process for each project folder. To update preferences, stop the monitor, edit **config.json** and restart. The next successful poll applies the changes.
+Run only one monitoring or scanning process for each project folder. To update preferences, stop the monitor, edit **config.json** and restart. The watcher rechecks saved matches before delivering queued alerts, even if no board is due.
 
 ## Coverage and latency
 
@@ -99,7 +100,11 @@ Collection stores student postings and full available descriptions before applyi
 
 The default profile is a first-year undergraduate graduating in May 2029. All U.S. terms are considered. The priority sort favors the Virginia, DC and Maryland area, remote work, Summer 2027, unspecified terms and clear first-year signals. The dropdown filters work together with text search. Select **Newest discoveries** for the latest detections.
 
-The matcher uses title keywords for software, AI and machine learning, embedded systems, robotics, hardware, electrical and computer engineering, quantitative roles and early undergraduate programs. It checks explicit degree and graduation restrictions when available. A generic job title can hide a relevant role. Missing eligibility information, ambiguous locations, citizenship or clearance requirements and class-standing preferences require review. A first-year signal is a clue, not an eligibility guarantee. Always read the original posting.
+Use the **All eligibility** filter to see roles with **No conflicts found** or **Needs review**. Both groups can trigger alerts. Hard conflicts stay in the shared catalog for inspection with `npm run eligibility`. These labels describe the requirements Radar recognized. Always check the posting.
+
+Use the optional ignored file `.radar/profile.json` for school and major aliases, internship history, and local overrides of graduation and class year. See the [eligibility guide](docs/PHASE5.md) for examples, privacy and limits.
+
+The matcher uses title keywords for software, AI and machine learning, embedded systems, robotics, hardware, electrical and computer engineering, quantitative roles and early undergraduate programs. It checks explicit graduation, degree, class, school, major and internship restrictions when available. A generic job title can hide a relevant role. Missing eligibility information, ambiguous locations, citizenship or clearance requirements and class-standing preferences require review. A first-year signal is a clue, not an eligibility guarantee. Always read the original posting.
 
 - Change `graduation` in YYYY-MM format, `classYear` or `preferredTerm` as needed.
 - Add terms to `extraTitlePhrases` or `ignoreTitlePhrases`. Ordinary jobs still need an internship signal.
