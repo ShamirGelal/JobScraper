@@ -87,7 +87,10 @@ export async function discover(store,config,options={}) {
   // directory-only boards. Do not probe thousands of equal-ranked alternates.
   const full=state.active.length>=target;
   const cutoff=full?state.active[target-1].rank:-1;
-  const ready=list=>ordered(list.filter(b=>b.rank>cutoff));
+  // A verification probe must honor an existing monitor cooldown, even on
+  // restart when in-memory transport limits have been cleared.
+  const cooling=new Set(store.status().filter(s=>s.failures && s.due>clock()).map(s=>s.id));
+  const ready=list=>ordered(list.filter(b=>b.rank>cutoff && !cooling.has(b.id)));
   const queue=[...ready(state.retry),...ready(state.fresh)];
   const goal=full && options.watch?state.active.length+limit:target;
   const busy=new Set();

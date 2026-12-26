@@ -112,7 +112,7 @@ export class Store {
       for(const id of absent) miss.run(source,id);
       // Identical inventory rows skip the update trigger. Track their observation
       // without reading large descriptions or appending a history row for each poll.
-      this.db.prepare("UPDATE catalog SET lastSeen=?,change='seen' WHERE source=? AND closed IS NULL AND paused=0 "+
+      this.db.prepare("UPDATE catalog SET lastSeen=MAX(lastSeen,?),change='seen' WHERE source=? AND closed IS NULL AND paused=0 "+
         "AND id IN (SELECT id FROM inventory WHERE source=? AND missing=0)").run(now,source,source);
     }
     this.db.prepare('INSERT OR REPLACE INTO sources VALUES(?,?,?,?,?,0,?,?)')
@@ -167,10 +167,10 @@ export class Store {
       WHERE c.generation=? AND m.profile=? AND e.at=?`).run(generation,profile,now);
     this.set(stamp,JSON.stringify({generation,signature,health}));
   }
-  listings(profile='default') {
+  listings(profile='default',{pendingOnly=false}={}) {
     const sql=`SELECT c.id,c.seen,${eventColumns},i.data,i.missing,s.failures,s.good,m.fit,m.pending FROM matches m JOIN catalog c ON m.id=c.id
       JOIN inventory i ON c.id=i.id AND c.source=i.source JOIN sources s ON s.id=c.source LEFT JOIN events e ON e.seq=c.latest
-      WHERE c.closed IS NULL AND c.paused=0 AND m.profile=? ORDER BY c.seen DESC`;
+      WHERE c.closed IS NULL AND c.paused=0 AND m.profile=? ${pendingOnly?'AND m.pending=1':''} ORDER BY c.seen DESC`;
     return this.db.prepare(sql).all(profile).map(r=>{
       const {description,...job}=JSON.parse(r.data);
       return {...job,...JSON.parse(r.fit),...eventFields(r),id:r.id,seen:r.seen,pending:r.pending,missing:!!r.missing,stale:!!r.failures,lastCheck:r.good};

@@ -25,6 +25,10 @@ export function installLifecycle(db) {
       "ALTER TABLE catalog ADD COLUMN change TEXT NOT NULL DEFAULT 'seen';"+
       "ALTER TABLE catalog ADD COLUMN latest INTEGER;"+
       "ALTER TABLE catalog ADD COLUMN generation INTEGER NOT NULL DEFAULT 0;");
+    // Older versions also used "closed" when a board left the monitored set.
+    // Only two confirmed absences justify generating a future reopening alert.
+    db.exec(`UPDATE catalog SET paused=1,closed=NULL WHERE closed IS NOT NULL AND EXISTS
+      (SELECT 1 FROM inventory i WHERE i.source=catalog.source AND i.id=catalog.id AND i.missing<2)`);
   }
   db.function('changed_fields',changedFields);
   db.exec(`
@@ -38,6 +42,7 @@ export function installLifecycle(db) {
     CREATE INDEX IF NOT EXISTS catalog_by_source ON catalog(source,closed);
     CREATE INDEX IF NOT EXISTS catalog_by_generation ON catalog(generation);
     CREATE INDEX IF NOT EXISTS matches_by_id ON matches(id);
+    CREATE INDEX IF NOT EXISTS pending_alerts ON matches(profile,id) WHERE pending=1;
     CREATE INDEX IF NOT EXISTS inventory_by_id ON inventory(id);
     CREATE INDEX IF NOT EXISTS observations_by_time ON observations(checked);
 
@@ -77,7 +82,9 @@ export function events(db,{limit=100,id,since,profile,excludeBaseline=false}={})
 // set. Other polls touch just the subset added, edited or missing this round.
 export function reconcile(store,activeIds,prior,now) {
   const {db}=store;
-  const previous=new Set(JSON.parse(store.meta('tracked')||'[]'));
+  const tracked=store.meta('tracked');
+  const previous=new Set(tracked?JSON.parse(tracked):
+    db.prepare('SELECT DISTINCT source FROM catalog WHERE closed IS NULL AND paused=0').all().map(r=>r.source));
   const sources=new Map(store.status().filter(r=>activeIds.has(r.id)&&r.good!=null).map(r=>[r.id,r]));
   const mark=db.prepare('INSERT OR IGNORE INTO edits(source,id) SELECT source,id FROM inventory WHERE source=?');
   for(const id of previous) if(!sources.has(id)) mark.run(id);
@@ -116,15 +123,18 @@ export function reconcile(store,activeIds,prior,now) {
       if(!current || current.closed!=null) continue;
       // Deselection is not evidence of closure. Hide matches but preserve
       // the outstanding queue and last known state across a disabled period.
-      row=live.find(r=>r.source===current.source)??direct[0];
+      row=live.find(r=>r.source===current.source);
       if(!row) {pause.run(id);continue;}
       type='closed';
     } else if(row.missing) {
       if(!current || current.closed!=null) continue;
     } else if(!current || current.closed!=null) {
+      // Disabling a board cannot turn its stale aggregate copy into a repost.
+      if(current && row.source==='simplify' && current.source!=='simplify') continue;
       type=current?'reopened':'new';
       const job=JSON.parse(row.data);
-      const published=job.provider!=='workday' && Date.parse(job.postedAt)>start;
+      const posted=Date.parse(job.postedAt);
+      const published=job.provider!=='workday' && posted>start && posted<=now;
       baseline=!live.some(r=>!r.missing && prior.has(r.source)) && !published;
       if(!baseline) openings.add(id);
     } else if(current.source===row.source && row.changed && row.changed!=='[]') {

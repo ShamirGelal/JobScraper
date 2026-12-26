@@ -81,11 +81,11 @@ function selectBoards(store,config,updates,verified,schedule) {
 }
 
 export async function scan(store, config, options = {}) {
-  const {now=Date.now(), force=false, directOnly=false, get=request, apiKey=process.env.FIRECRAWL_API_KEY, pace=250, log=console.log} = options;
+  const clock=options.clock??(()=>options.now??Date.now());
+  const {now=clock(), force=false, directOnly=false, get=request, apiKey=process.env.FIRECRAWL_API_KEY, pace=250, log=console.log} = options;
   const history = new Map(store.status().map(s=>[s.id,s]));
   const prior = new Set([...history.values()].filter(s=>s.good!==null).map(s=>s.id));
   const results = [];
-  const clock=()=>options.now??Date.now();
   const schedule=scheduleFor(store,config);
   const should = (id, delay) => {
     const s = history.get(id);
@@ -119,7 +119,7 @@ export async function scan(store, config, options = {}) {
       return b.enabled && !config.blockedBoards.includes(b.id) && tier==='high' && should(b.id,minutes*60000);
     });
   }
-  let feed=null,verified;
+  let feed=null,verified,discoveryAfter;
   if(!directOnly && !priorityPass) await run('simplify','Simplify / Pitt CSC', config.feedMinutes*60000,async()=>{
     const rows=await get(feedURL);
     const data=ingestFeed(rows);
@@ -130,16 +130,21 @@ export async function scan(store, config, options = {}) {
   // A sample itself never counts as a complete snapshot.
   const cache=new Map();
   const key=(url,opts)=>JSON.stringify([url,opts?.method,opts?.body,opts?.format]);
-  if(automatic && (priorityPass || (!force && !feed && Number(store.meta('discoveryAfter'))>now))) {
+  if(automatic && (priorityPass || (options.watch && !force && !feed && Number(store.meta('discoveryAfter'))>now))) {
     verified=store.registry().filter(b=>b.origin==='discovery' && b.selected && b.enabled).map(b=>b.id);
   } else if(automatic) {
-    const probe=async(url,opts)=>{
-      const data=await get(url,opts);
+    const probe=(url,opts)=>{
+      const data=get(url,opts);
       if(!url.startsWith('https://raw.githubusercontent.com/') && !opts?.headers?.Authorization && cache.size<64)
         cache.set(key(url,opts),data);
       return data;
     };
     const report=await discover(store,config,{now:options.now,get:probe,apiKey,feed,log,signal:options.signal,watch:true});
+    // Draining a cold backlog can take many passes. Avoid rebuilding the
+    // entire prospect index and running another validation batch each pass.
+    const checked=clock();
+    discoveryAfter=Math.min(checked+(report.complete?300000:30000),
+      ...report.sources.filter(s=>s.due>checked && s.id!=='simplify').map(s=>s.due));
     verified=report.boards.slice(0,config.discovery.target).map(b=>b.id);
     // Keep previously monitored boards while validation is temporarily unavailable.
     for(const b of store.registry()) {
@@ -166,30 +171,58 @@ export async function scan(store, config, options = {}) {
   }
   // Stage discovery and board results together so an interrupted initial scan cannot generate a backlog.
   const boards=store.transaction(()=>selectBoards(store,config,results,legacy?undefined:verified??[],schedule));
-  const ids=new Set(boards.keys());
+  const ids=new Set([...boards.keys()].sort());
   if(!directOnly) ids.add('simplify');
   if (legacy && config.firecrawl.enabled) config.firecrawl.queries.forEach((_,i)=>ids.add('search-'+i));
   const due = [...boards].map(([id,b])=>[id,b,b.minutes*60000])
     .filter(([id,b,delay])=>(!priorityPass || b.tier==='high') && should(id,delay));
   const queue=batch(due,history,force);
+  // Yield at a priority deadline between boards. A board already in progress
+  // must finish its complete snapshot before it can advance absence counters.
+  let deadline=Infinity, lastBackground;
+  if(options.watch && !priorityPass && !force) {
+    for(const [id,b] of boards) {
+      if(b.tier==='high') deadline=Math.min(deadline,dueAt(history.get(id),b.minutes*60000));
+    }
+    // Protect a low-tier slot in the first background wave even when later
+    // work gets preempted. Alternate which tier goes first after a yield.
+    const low=queue.findIndex(([,b])=>b.tier==='low');
+    const normal=queue.findIndex(([,b])=>b.tier==='normal');
+    if(low>=0 && normal>=0) {
+      const offset=store.meta('lastBackground')==='normal'?0:1;
+      queue.splice(normal+offset,0,...queue.splice(low,1));
+    }
+  }
   function wake() {
     let at=Infinity;
+    const update=store.db.prepare('UPDATE sources SET due=? WHERE id=? AND failures=0');
     for(const id of ids) {
       const delay=boards.has(id)?boards.get(id).minutes*60000:id==='simplify'?config.feedMinutes*60000:86400000;
-      at=Math.min(at,dueAt(history.get(id),delay));
+      const s=history.get(id);
+      const due=dueAt(s,delay);
+      if(s && s.due!==due) update.run(due,id);
+      at=Math.min(at,due);
     }
+    if(discoveryAfter) store.set('discoveryAfter',discoveryAfter);
+    if(automatic && options.watch) at=Math.min(at,Number(store.meta('discoveryAfter')??0));
     if(priorityPass || previous) store.set('priorityPass',Number(priorityPass));
     if(priorityPass) at=0;
     if(String(at)!==store.meta('wakeAt')) store.set('wakeAt',at);
   }
   const fetchBoard=(url,opts)=>cache.get(key(url,opts))??get(url,opts);
   if (!queue.length && !results.length && store.meta('ids')===JSON.stringify([...ids])) {
-    wake();
+    store.transaction(wake);
     return {checked:0,failed:0};
   }
   log('Checking '+queue.length+' of '+boards.size+' employer boards…');
   async function worker() {
     while (queue.length && !options.signal?.aborted) {
+      if(queue[0][1].tier!=='high') {
+        // If even discovery took an entire cycle after a priority pass,
+        // still allow one background board to avoid permanent starvation.
+        if(clock()>=deadline && (!previous || lastBackground)) break;
+        lastBackground=queue[0][1].tier;
+      }
       const [id,b,delay] = queue.shift();
       await run(id,b.company,delay,()=>harvest(b,fetchBoard,{previous:store.priorJobs(id),now,budget:config.detailBudget??25}));
       if (pace && queue.length) await sleep(pace);
@@ -199,21 +232,22 @@ export async function scan(store, config, options = {}) {
   store.transaction(()=>{
     results.forEach(commit);
     wake();
-    const detected=options.now??Date.now();
+    if(options.watch && lastBackground) store.set('lastBackground',lastBackground);
+    const detected=clock();
     const opened=store.reconcile(ids,prior,detected);
     store.rematch('default',config,detected,opened);
     for(const [name,profile] of Object.entries(config.profiles||{})) {
       if(name!=='default') store.rematch(name,{...config,...profile},detected,opened);
     }
     store.set('ids',JSON.stringify([...ids]));
-    store.set('lastScan',now);
+    store.set('lastScan',detected);
   });
   const failed=results.filter(r=>r.error).length;
   return {checked:results.length,failed};
 }
 
 export async function deliver(store, notify, log=console.log, profile="default") {
-  const pending=store.listings(profile).filter(j=>j.pending && !j.missing).sort((a,b)=>b.priority-a.priority);
+  const pending=store.listings(profile,{pendingOnly:true}).filter(j=>j.pending && !j.missing).sort((a,b)=>b.priority-a.priority);
   let sent=0;
   for (const job of pending) {
     try {

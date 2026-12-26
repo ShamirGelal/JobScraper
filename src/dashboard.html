@@ -110,23 +110,24 @@ if(!data.sample){
 if(data.discovery && !data.sample){
   const d=data.discovery;
   $('discovery').hidden=false;
-  $('coverage').textContent=d.verified.toLocaleString()+' of '+d.target.toLocaleString()+' employers verified';
+  $('coverage').textContent=d.verified.toLocaleString()+' employers verified · Goal '+d.target.toLocaleString();
   $('progress').max=d.target;
   $('progress').value=d.verified;
-  $('discovery-note').textContent=d.monitored+' selected for monitoring · '+d.studentBoards+' with student postings in the sample · '+d.waiting+' awaiting retry';
+  $('discovery-note').textContent=d.monitored.toLocaleString()+' selected for monitoring · '+d.studentBoards.toLocaleString()+' with student postings in the sample · '+d.waiting.toLocaleString()+' awaiting retry';
   const names={simplify:'Simplify',speedy:'SpeedyApply',alumni:'Past advertisers',directory:'Company directory',startups:'YC startups',virginia:'Virginia'};
   for(const s of d.sources){
     const search=s.id.startsWith('search-');
     const tile=el('div','',s.problem?'warn':'');
     const custom=s.id.startsWith('career-');
     tile.append(el('strong',names[s.id]||(custom?'Career page ':'Firecrawl ')+(Number(s.id.slice(7))+1)),
-      el('small',s.problem||(search||custom?s.leads+' leads':(d.tagged[s.id]||0)+' leads · '+(d.bySource[s.id]||0)+' verified')),
+      el('small',s.problem||(search||custom?s.leads+' leads':(d.tagged[s.id]||0).toLocaleString()+' leads · '+(d.bySource[s.id]||0).toLocaleString()+' verified')),
       el('small','Checked '+date(s.checked,true)));
     $('channels').append(tile);
   }
 }
 $('time').textContent=(data.sample?'Snapshot from ':'Last check ')+date(data.lastScan,true);
-$('count').textContent=new Set(jobs.map(j=>j.company)).size+' employers  ·  '+jobs.length+' matches';
+const employers=new Set(jobs.map(j=>j.company)).size;
+$('count').textContent=employers.toLocaleString()+(employers===1?' employer':' employers')+'  ·  '+jobs.length.toLocaleString()+(jobs.length===1?' match':' matches');
 if(data.sample){
   $('title').textContent='Internship preview';
   $('status').textContent='This snapshot includes listings the public feed marked active. Check eligibility and availability on the employer’s site. Run Start-Radar.cmd for live alerts.';
