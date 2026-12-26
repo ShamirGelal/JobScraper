@@ -11,11 +11,13 @@ export function render(data) {
   return template.replace('/*RADAR_DATA*/',()=>json);
 }
 
-export function dashboard(store,path,config,{live=false,sample=false}={}) {
+export function dashboard(store,path,config,{live=false,sample=false,rank}={}) {
   const ids = new Set(JSON.parse(store.meta('ids') || '[]'));
-  const html = render({jobs:store.listings(), sources:store.status().filter(s=>ids.has(s.id)),
+  const jobs=store.listings('default',{rank});
+  const html = render({jobs, sources:store.status().filter(s=>ids.has(s.id)),
     events:store.events({profile:'default',limit:50,excludeBaseline:true}),
     lastScan:Number(store.meta('lastScan')),discovery:discoveryStatus(store,config),preferred:config.preferredTerm,live,sample});
   writeFileSync(path+'.tmp',html);
   renameSync(path+'.tmp',path);
+  return jobs;
 }

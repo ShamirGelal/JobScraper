@@ -1,0 +1,117 @@
+{
+  "profiles": {
+    "web": {
+      "skills": ["JavaScript", "TypeScript", "React", "Node.js", "HTML", "CSS", "SQL", "PostgreSQL", "Docker"],
+      "experience": ["Maintained accessible React forms and a REST API in Node.js for a neighborhood clinic. Wrote integration tests for appointment scheduling."],
+      "projects": ["Built a full-stack ticket tracker with TypeScript and PostgreSQL. Packaged the backend in Docker."],
+      "education": ["BS in computer science", "Databases", "Software engineering"],
+      "interests": ["Web development", "Frontend", "Backend"]
+    },
+    "devices": {
+      "skills": ["C", "C++", "FreeRTOS", "STM32", "SPI", "I2C", "UART", "KiCad", "Oscilloscope"],
+      "experience": ["Developed firmware for a battery monitor. Debugged sensor drivers over I2C on STM32 microcontrollers."],
+      "projects": ["Designed a PCB in KiCad and implemented a motor controller in C++ with FreeRTOS tasks."],
+      "education": ["BS in electrical engineering", "Digital logic", "Analog circuits"],
+      "interests": ["Embedded systems", "Hardware design", "Robotics"]
+    },
+    "language": {
+      "skills": ["Python", "PyTorch", "scikit-learn", "NumPy", "pandas", "SQL", "Transformers"],
+      "experience": ["In a language lab, evaluated neural networks for speech recognition. Used Python and pandas for data cleaning and error analysis."],
+      "projects": ["Fine-tuned a transformer in PyTorch for document classification. Compared it to a scikit-learn baseline on held-out text."],
+      "education": ["BS in statistics", "Linear algebra", "Probability", "Machine learning"],
+      "interests": ["Natural language processing", "Data science", "Applied machine learning"]
+    }
+  },
+  "jobs": [
+    {
+      "title": "Frontend Software Engineering Intern",
+      "description": "Help our product team improve the checkout experience. You'll build keyboard-friendly React components and test them in several browsers. Bring experience writing TypeScript and CSS and an interest in accessibility.",
+      "grades": {"web": 2, "devices": 0, "language": 0}
+    },
+    {
+      "title": "Embedded Software Intern",
+      "description": "Write and test peripheral drivers for an industrial pump. We use C on STM32, and you'll trace UART traffic on the bench with an oscilloscope. Coursework in electrical or computer engineering is helpful.",
+      "grades": {"web": 0, "devices": 2, "language": 0}
+    },
+    {
+      "title": "Applied Scientist Intern, Search",
+      "description": "Investigate why customer queries miss relevant documents. Fine-tune transformer models for ranking and measure retrieval quality with offline experiments. We welcome statistics students with Python and PyTorch experience.",
+      "grades": {"web": 0, "devices": 0, "language": 2}
+    },
+    {
+      "title": "Data Engineering Intern",
+      "description": "Build a nightly ingestion pipeline from a REST API into PostgreSQL. Use SQL to investigate missing records and Python to clean up customer data. You will partner with analysts to document each table.",
+      "grades": {"web": 1, "devices": 0, "language": 1}
+    },
+    {
+      "title": "Hardware Engineering Co-op",
+      "description": "Prototype a low-power sensor board. Lay out a PCB in KiCad, verify the analog circuits, and isolate noise with an oscilloscope. Prior board design from a class or personal project is welcome.",
+      "grades": {"web": 0, "devices": 2, "language": 0}
+    },
+    {
+      "title": "Software Developer Intern, Patient Portal",
+      "description": "We are replacing paper intake records. Add validation to our JS forms, implement endpoints with Node and migrate existing data using SQL. A full stack web project is a plus.",
+      "grades": {"web": 2, "devices": 0, "language": 0}
+    },
+    {
+      "title": "Machine Learning Intern, Audio",
+      "description": "Compare deep learning models for speech recognition in noisy classrooms. Prepare audio data with NumPy, run experiments with torch and analyze errors by speaker. Please include an example of a Python research project.",
+      "grades": {"web": 0, "devices": 0, "language": 2}
+    },
+    {
+      "title": "Software Intern, Device Diagnostics",
+      "description": "Connect a browser-based dashboard to a laboratory instrument. Write JavaScript charts, then work with firmware engineers to reproduce faults in a serial link using a C++ test harness.",
+      "grades": {"web": 1, "devices": 1, "language": 0}
+    },
+    {
+      "title": "Quantitative Research Internship",
+      "description": "Explore relationships between price and volume, apply probability theory to model tail risk, and backtest signals in Python. We value statistics coursework and familiarity with financial markets.",
+      "grades": {"web": 0, "devices": 0, "language": 1}
+    },
+    {
+      "title": "Robotics Intern, Motion Control",
+      "description": "Program a real-time motor controller for a small autonomous vehicle. Implement C++ control loops on a microcontroller running an RTOS. Verify timing and read encoder values via SPI.",
+      "grades": {"web": 0, "devices": 2, "language": 0}
+    },
+    {
+      "title": "Platform Engineering Intern, Orders",
+      "description": "Implement a backend service that makes order changes safe to retry. Extend our REST endpoints using Node.js and TypeScript. You'll write integration tests against Postgres and ship a Docker image.",
+      "grades": {"web": 2, "devices": 0, "language": 0}
+    },
+    {
+      "title": "Data Science Internship",
+      "description": "Turn customer support conversations into a training set. Build a text classifier with sklearn, quantify errors across categories, and share results with service teams. Candidates should be comfortable with pandas and applied statistics.",
+      "grades": {"web": 0, "devices": 0, "language": 2}
+    },
+    {
+      "title": "Software Engineering Intern, Android",
+      "description": "Join our mobile team building native Android screens in Kotlin. Connect new views to our REST API and write UI tests. Experience delivering accessible interfaces on other platforms is welcome.",
+      "grades": {"web": 1, "devices": 0, "language": 0}
+    },
+    {
+      "title": "AI Intern, Edge Inference",
+      "description": "Compress neural networks in PyTorch and benchmark them on embedded hardware. You'll alternate between profiling C++ code on the device and measuring accuracy on image data in Python.",
+      "grades": {"web": 0, "devices": 1, "language": 1}
+    },
+    {
+      "title": "Design Verification Intern",
+      "description": "Develop SystemVerilog test benches for an FPGA networking block. Use digital logic fundamentals to debug simulation traces and participate in hardware design reviews.",
+      "grades": {"web": 0, "devices": 1, "language": 0}
+    },
+    {
+      "title": "NLP Research Intern",
+      "description": "Evaluate conversational assistants on multi-turn tasks. Train language models with PyTorch, identify recurring failure patterns and report confidence intervals. Experience with transformers and probability is desirable.",
+      "grades": {"web": 0, "devices": 0, "language": 2}
+    },
+    {
+      "title": "Full-Stack Developer Internship",
+      "description": "Create a reservation tool for local arts venues. Design the database schema, write the API in TypeScript and build a responsive React app with semantic HTML. Prior experience with PostgreSQL is useful.",
+      "grades": {"web": 2, "devices": 0, "language": 0}
+    },
+    {
+      "title": "Firmware Intern, Wearables",
+      "description": "Integrate a new temperature sensor into a fitness band. Develop FreeRTOS tasks in C, analyze I2C bus traces and verify current draw on prototype boards. Bring experience debugging electronics.",
+      "grades": {"web": 0, "devices": 2, "language": 0}
+    }
+  ]
+}
