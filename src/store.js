@@ -131,6 +131,13 @@ export class Store {
       firstSeenAt:new Date(r.firstSeen).toISOString(),lastSeenAt:new Date(r.lastSeen).toISOString(),
       active:r.closed===null,missing:!!r.missing,stale:!!r.failures,lastCheck:r.good}));
   }
+  matchSignature(config,now) {
+    return createHash('sha256').update(JSON.stringify(['eligibility-v1',config,Math.floor(now/86400000)])).digest('hex');
+  }
+  needsRematch(profile,config,now) {
+    const prior=JSON.parse(this.meta('match:'+profile)||'{}');
+    return prior.signature!==this.matchSignature(config,now);
+  }
   rematch(profile,config,now=Date.now(),openings=new Set()) {
     const selected=this.registry().filter(r=>r.selected);
     const failed=new Set(selected.filter(r=>r.failures).map(r=>r.id));
@@ -143,7 +150,7 @@ export class Store {
     const generation=Number(this.meta('generation')||0);
     const stamp='match:'+profile;
     const prior=JSON.parse(this.meta(stamp)||'{}');
-    const signature=createHash('sha256').update(JSON.stringify([config,Math.floor(now/86400000)])).digest('hex');
+    const signature=this.matchSignature(config,now);
     const health=JSON.stringify([[...failed],[...unavailable]]);
     const incremental=generation===prior.generation+1 && signature===prior.signature;
     const scope=incremental?"AND (c.generation=?"+(health===prior.health?'':" OR c.source='simplify'")+")":'';

@@ -3,6 +3,8 @@ import {existsSync, mkdirSync,readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
+import {assess} from './match.js';
+import {readProfile} from './profile.js';
 import {Store} from './store.js';
 import {scan, deliver, validate, configuredBoards} from './scan.js';
 import {notify} from './notify.js';
@@ -40,16 +42,33 @@ async function main() {
     console.log('Test completed via '+await notify());
     return;
   }
-  if (!['once','status','watch','history'].includes(mode)) throw Error('Choose watch, once, status, history or notify');
-  if (['history','status'].includes(mode) && !existsSync(filename)) {
+  if (!['once','status','watch','history','eligibility'].includes(mode)) throw Error('Choose watch, once, status, history, eligibility or notify');
+  if (['history','status','eligibility'].includes(mode) && !existsSync(filename)) {
     console.log('No scan yet. Run npm start.');
     return;
   }
   const config=JSON.parse(readFileSync(join(root,'config.json'),'utf8').replace(/^\uFEFF/,''));
+  Object.assign(config,readProfile(join(dir,'profile.json')));
   validate(config);
   if (existsSync(join(root,'.env'))) process.loadEnvFile(join(root,'.env'));
   mkdirSync(dir,{recursive:true});
   const store=new Store(filename);
+  if (mode==='eligibility') {
+    try {
+      const filter=process.argv.slice(3).join(' ').toLowerCase();
+      const totals={compatible:0,review:0,excluded:0};
+      for(const job of store.catalog()) {
+        if(![job.company,job.title,job.url].join(' ').toLowerCase().includes(filter)) continue;
+        const {status,reasons}=assess(job,config);
+        if(status==='outside') continue;
+        totals[status]++;
+        console.log([status,job.company,job.title,reasons.join(' | '),job.url]
+          .map(value=>String(value).replace(/[\x00-\x1f\x7f-\x9f]/g,' ')).join('\t'));
+      }
+      console.log(totals);
+    } finally {store.close();}
+    return;
+  }
   if (mode==='history') {
     try {
       const events=store.events({profile:'default',limit:100,excludeBaseline:!process.argv.includes('--baseline')});

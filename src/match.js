@@ -1,3 +1,5 @@
+import {eligibility} from './eligibility.js';
+
 const areas = [
   ['AI / ML', /\b(ai|ml|mlops|deep learning|machine learning|artificial intelligence|computer vision|nlp|llms?|generative ai|genai|applied scien(?:ce|tist)|data scien(?:ce|tist)|perception|neural networks?|reinforcement learning)\b/i],
   ['Embedded', /\b(firmware|embedded|microcontrollers?|rtos|avionics|linux kernel)\b/i],
@@ -21,7 +23,7 @@ export function geography(locations) {
   let us = false, nearby = false, remote = false, unconfirmed = !parts.length;
   for (const s of parts) {
     const home = country.test(s) || states.test(s) || local.test(s) || statesFull.test(s) || cities.test(s) || /\bSF\b/.test(s);
-    if (foreign.test(s) && !country.test(s) && !states.test(s.replace(/\bIN\b/g,''))) continue;
+    if (foreign.test(s.replace(/\bNew Mexico\b/gi,'')) && !country.test(s) && !states.test(s.replace(/\bIN\b/g,''))) continue;
     const telework = /\b(remote|anywhere|distributed)\b/i.test(s);
     if (home) {
       us = true;
@@ -35,68 +37,46 @@ export function geography(locations) {
   return us || unconfirmed ? {nearby, remote, unknown: !us} : null;
 }
 
-const months = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
-function dateCode(month, year, end) {
-  const m = months.indexOf(month?.slice(0, 3).toLowerCase()) + 1;
-  return Number(year) * 100 + (m || (end ? 12 : 1));
-}
-
-function incompatible(description, config) {
-  const grad = Number(config.graduation.replace('-', ''));
-  const text = description.replace(/[’]/g, "'").replace(/\s+/g,' ');
-  // Match explicit graduation windows only. A year beside "internship" is a term.
-  const windows = text.matchAll(/\b(?:graduat(?:e|ing|ion)(?: date)?|class of|degree completion)\s*(?:is|of|in|:|between|from|expected|by|on|no later than|must be|\s)*\s*([a-z]{3,9})?\.?\s*(20\d{2})\s*(?:and|to|through|[-–—/]|or)\s*([a-z]{3,9})?\.?\s*(20\d{2})/gi);
-  for (const [,a,y,b,z] of windows) {
-    if (grad < dateCode(a,y,false) || grad > dateCode(b,z,true)) return true;
-  }
-  if (/\b(?:must (?:currently )?be|only open to|limited to|requires?)(?: (?:a|an|current|rising|college|university))* (?:master'?s|ph\.?d\.?|doctoral|graduate student)\b/i.test(text) && !/bachelor|undergrad/i.test(text)) return true;
-  if (config.classYear === 1 && /\b(?:must (?:currently )?be (?:a )?(?:current |rising |college )?(?:junior|senior)(?! (?:year of high school|or sophomore))|(?:juniors? (?:and|or) seniors?|juniors?|seniors?) only|must be (?:in )?(?:your |their |the )?(?:penultimate|final) year)\b/i.test(text)) return true;
-  const single = text.match(/\b(?:must (?:be )?graduat(?:e|ing)(?: in)?|graduating in|graduation (?:date )?(?:must be|of)|expected graduation(?: date)?\s*:?|class of)\s+(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|summer|winter|fall|spring)\s+)?(20\d{2})(?!\s*(?:[-–—/,]|and|to|or|through|or later|or after)\s*(?:[a-z]{3,9}\s+)?20\d{2}|\s+(?:or later|or after|or earlier|or before))/i);
-  return single && Number(single[1]) !== Math.floor(grad / 100);
-}
-
 export function titleArea(title, type, config) {
   if(/\bgo[- ]to[- ]market\b/i.test(title)) return null;
   const early = areas.at(-1)[1].test(title);
   if (!intern.test(title + ' ' + type) && !(early && /\b(program|explore|ignite|propel|step|university|fellowship|fttp|summit)\b/i.test(title))) return null;
   if (excluded.test(title) || config.ignoreTitlePhrases.some(x => title.toLowerCase().includes(x.toLowerCase()))) return null;
   if (/\b(product manag\w*|project manag\w*|program manag\w*|accounting|marketing intern|business analyst)\b/i.test(title) && !/engineer/i.test(title)) return null;
-  if (/\b(ph\.?d|doctoral|mba|master'?s?|graduate student|graduate research|graduate intern)\b/i.test(title) && !/\b(bachelor|undergrad\w*|bs|bsc)\b/i.test(title)) return null;
   if(/\badas\b/i.test(title)) return 'Robotics';
   if(/\breverse engineer(?:ing)?\b/i.test(title)) return 'Software';
   return areas.find(([,pattern]) => pattern.test(title))?.[0] ??
     (config.extraTitlePhrases.some(x => title.toLowerCase().includes(x.toLowerCase())) ? 'Custom' : null);
 }
 
-export function match(job, config, now = Date.now()) {
+export function assess(job, config, now = Date.now()) {
   const area = titleArea(job.title, job.type, config);
-  if (!area) return null;
-  const geo = geography(job.locations);
-  if (!geo) return null;
+  if (!area) return {status:'outside',reasons:['Outside target roles']};
+  const geo = geography(job.locations||[]);
+  if (!geo) return {status:'excluded',reasons:['Outside U.S. search']};
   if (job.remote === true) geo.remote = true;
-  const degrees = job.degrees || [];
-  if (degrees.length && degrees.every(d => /master|ph\.?d|doctor|mba/i.test(d))) return null;
-  const description = job.description || '';
-  if (incompatible(job.title + '. ' + description, config)) return null;
+  const {early,flags,reasons,conflicts}=eligibility(job,config,geo);
+  if(conflicts.length) return {status:'excluded',reasons:conflicts};
   const terms = (job.terms || []).filter(t => /20\d{2}/.test(t));
   if (!terms.length) {
-    const t = job.title.match(/\b(?:summer|spring|fall|winter|autumn)\s*[-,/]?\s*20\d{2}\b|\b20\d{2}\s+(?:summer|spring|fall|winter|autumn)\b/i);
-    const bare = job.title.match(/\b20\d{2}\b/);
+    const termTitle=job.title.replace(/\b(?:class(?:es)? of|graduat\w*|degree completion)\b[^|;]*/ig,'');
+    const t = termTitle.match(/\b(?:summer|spring|fall|winter|autumn)\s*[-,/]?\s*20\d{2}\b|\b20\d{2}\s+(?:summer|spring|fall|winter|autumn)\b/i);
+    const bare = !/\b(?:graduat\w*|class(?:es)? of|degree completion)\b/i.test(job.title) && job.title.match(/\b20\d{2}\b/);
     if (t || bare) terms.push((t || bare)[0]);
   }
   if (terms.length && terms.every(t => {
     const y = Number(t.match(/20\d{2}/)[0]);
     const end = /spring/i.test(t) ? 6 : /summer/i.test(t) ? 9 : 12;
     return Date.UTC(y, end, 1) <= now || y > Number(config.graduation.slice(0,4));
-  })) return null;
+  })) return {status:'excluded',reasons:['Outside internship dates']};
   const preferred = terms.some(t => t.toLowerCase().includes(config.preferredTerm.toLowerCase()) ||
     config.preferredTerm.split(' ').every(s => t.toLowerCase().includes(s.toLowerCase())));
-  const flags = [];
-  if (geo.unknown) flags.push('Verify U.S. location');
-  if (!description) flags.push('Verify eligibility');
-  if (/clearance|citizenship|u\.?s\.? (?:persons?|citizens?)/i.test(description)) flags.push('Check work restrictions');
-  if (/\b(junior|senior|penultimate|sophomore)s?\b/i.test(description)) flags.push('Check class year');
-  const early = /\b(freshm[ae]n|first[ -]year|all class years)\b/i.test(job.title + ' ' + description);
   const priority = (geo.nearby ? 5 : geo.remote ? 3 : 0) + (preferred ? 3 : !terms.length ? 1 : 0) + (early ? 2 : 0);
-  return {area, ...geo, early, priority, flags, preferred, term: terms.join(' / ') || 'Term unspecified'};
+  const status=flags.length?'review':'compatible';
+  const fit={eligibility:status,reasons,area, ...geo, early, priority, flags, preferred, term: terms.join(' / ') || 'Term unspecified'};
+  return {status,reasons:[...flags,...reasons],fit};
+}
+
+export function match(job,config,now) {
+  return assess(job,config,now).fit??null;
 }

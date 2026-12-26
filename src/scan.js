@@ -1,3 +1,4 @@
+import {validateProfile} from './eligibility.js';
 import {request} from './http.js';
 import {enrichFeed} from './providers/custom.js';
 export {request};
@@ -23,10 +24,10 @@ export function validate(config) {
   for (const key of ['autoBoardLimit','firecrawlBoardLimit']) {
     if (!Number.isInteger(config[key]) || config[key]<0) throw Error('Invalid limit for '+key);
   }
-  if (!/^\d{4}-(0[1-9]|1[012])$/.test(config.graduation)) throw Error('Use YYYY-MM for graduation');
-  if (!config.preferredTerm || !Number.isInteger(config.classYear)) throw Error('Check preferredTerm and classYear');
-  for (const key of ['ignoreTitlePhrases','extraTitlePhrases','blockedBoards'])
-    if (!Array.isArray(config[key]) || config[key].some(x=>typeof x!=='string')) throw Error('Invalid list for '+key);
+  validateProfile(config);
+  for(const profile of Object.values(config.profiles||{})) validateProfile({...config,...profile});
+  if(!Array.isArray(config.blockedBoards)||config.blockedBoards.some(x=>typeof x!=='string'))
+    throw Error('Invalid list for blockedBoards');
   if (config.firecrawl.enabled && (!Array.isArray(config.firecrawl.queries) || !Number.isInteger(config.firecrawl.resultsPerQuery)
     || config.firecrawl.resultsPerQuery<1 || config.firecrawl.resultsPerQuery>50)) throw Error('Invalid Firecrawl settings');
   for (const b of configuredBoards(config)) boardURL(b);
@@ -211,7 +212,16 @@ export async function scan(store, config, options = {}) {
   }
   const fetchBoard=(url,opts)=>cache.get(key(url,opts))??get(url,opts);
   if (!queue.length && !results.length && store.meta('ids')===JSON.stringify([...ids])) {
-    store.transaction(wake);
+    // A profile or rules change must invalidate pending alerts even before the
+    // next board is due. Rechecking saved jobs never creates opening events.
+    store.transaction(()=>{
+      wake();
+      if(store.needsRematch('default',config,now)) store.rematch('default',config,now);
+      for(const [name,profile] of Object.entries(config.profiles||{})) {
+        const settings={...config,...profile};
+        if(name!=='default' && store.needsRematch(name,settings,now)) store.rematch(name,settings,now);
+      }
+    });
     return {checked:0,failed:0};
   }
   log('Checking '+queue.length+' of '+boards.size+' employer boards…');
