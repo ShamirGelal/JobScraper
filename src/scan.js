@@ -3,8 +3,12 @@ import {enrichFeed} from './providers/custom.js';
 export {request};
 import { setTimeout as sleep } from 'node:timers/promises';
 import { boardId, boardURL, firecrawl, feedURL, harvest, ingestFeed } from './sources.js';
+import {discover} from './discovery/index.js';
+import {internshipLeads} from './discovery/sources.js';
+import {validateDiscovery} from './discovery/registry.js';
 
 export function validate(config) {
+  validateDiscovery(config.discovery,config.customHosts);
   for(const budget of [config.customDetailBudget,config.firecrawl.customDetailBudget])
     if(budget!=null && (!Number.isInteger(budget)||budget<0||budget>50)) throw Error('Invalid custom detail budget');
   if(config.customHosts && (!Array.isArray(config.customHosts)||config.customHosts.some(h=>typeof h!=='string'||!/^[a-z0-9.-]+\.[a-z]+$/.test(h))))
@@ -31,12 +35,14 @@ export function configuredBoards(config) {
     Object.entries(items).map(([slug,company])=>({kind,slug,company,priority:true})));
 }
 
-function selectBoards(store,config,updates) {
+function selectBoards(store,config,updates,verified) {
   const seed=configuredBoards(config);
   const configured=new Set(seed.map(boardId));
   const discoveries=id=>updates.find(r=>r.id===id)?.data?.boards||store.get(id).data.boards||[];
-  const viaSearch=config.firecrawl.enabled?config.firecrawl.queries.flatMap((_,i)=>discoveries('search-'+i)):[];
-  for(const b of discoveries('simplify')) store.register(b,'feed',config.discoveredMinutes);
+  // Preserve the original feed-only selection for older configuration files.
+  const viaSearch=!verified && config.firecrawl.enabled?config.firecrawl.queries.flatMap((_,i)=>discoveries('search-'+i)):[];
+  const viaFeed=verified?[]:discoveries('simplify');
+  for(const b of viaFeed) store.register(b,'feed',config.discoveredMinutes);
   for(const b of viaSearch) store.register(b,'search',config.discoveredMinutes);
   for(const b of seed) store.register(b,'config',config.boardMinutes);
   const rows=store.registry().filter(b=>b.enabled&&!config.blockedBoards.includes(b.id));
@@ -45,7 +51,13 @@ function selectBoards(store,config,updates) {
     if(b.origin==='manual'||configured.has(b.id)) active.set(b.id,{...b,priority:true,minutes:b.minutes||config.boardMinutes});
   }
   const eligible=new Map(rows.map(r=>[r.id,r]));
-  for(const [list,limit] of [[viaSearch,config.firecrawlBoardLimit],[discoveries('simplify'),config.autoBoardLimit]]) {
+  if(verified) {
+    for(const id of verified) {
+      const b=eligible.get(id);
+      if(b && !active.has(id)) active.set(id,{...b,priority:false,minutes:config.discoveredMinutes});
+    }
+  }
+  for(const [list,limit] of [[viaSearch,config.firecrawlBoardLimit],[viaFeed,config.autoBoardLimit]]) {
     let n=0;
     const candidates=list.map(b=>eligible.get(boardId(b))).filter(Boolean);
     const score=b=>b.failures>=4?-1:(b.good?1:0);
@@ -87,9 +99,35 @@ export async function scan(store, config, options = {}) {
       results.push({id,label,delay,error:{message,retryAfter:err.retryAfter}});
     }
   }
-  if(!directOnly) await run('simplify','Simplify / Pitt CSC', config.feedMinutes*60000,
-    async () => enrichFeed(ingestFeed(await get(feedURL)),config,get,store.priorJobs('simplify'),now,apiKey));
-  if (config.firecrawl.enabled) {
+  const automatic=!directOnly && config.discovery?.enabled;
+  let feed=null,verified;
+  if(!directOnly) await run('simplify','Simplify / Pitt CSC', config.feedMinutes*60000,async()=>{
+    const rows=await get(feedURL);
+    const data=ingestFeed(rows);
+    if(automatic) feed=internshipLeads(rows,'simplify');
+    return enrichFeed(data,config,get,store.priorJobs('simplify'),now,apiKey);
+  });
+  // Reuse the discovery batch's public responses when collecting the new boards.
+  // A sample itself never counts as a complete snapshot.
+  const cache=new Map();
+  const key=(url,opts)=>JSON.stringify([url,opts?.method,opts?.body,opts?.format]);
+  if(automatic) {
+    const probe=async(url,opts)=>{
+      const data=await get(url,opts);
+      if(!url.startsWith('https://raw.githubusercontent.com/') && !opts?.headers?.Authorization && cache.size<64)
+        cache.set(key(url,opts),data);
+      return data;
+    };
+    const report=await discover(store,config,{now,get:probe,apiKey,feed,log,signal:options.signal,watch:true});
+    verified=report.boards.slice(0,config.discovery.target).map(b=>b.id);
+    // Keep previously monitored boards while validation is temporarily unavailable.
+    for(const b of store.registry()) {
+      if(verified.length>=config.discovery.target) break;
+      if(b.origin==='discovery' && b.selected && b.enabled && !verified.includes(b.id)) verified.push(b.id);
+    }
+  }
+  const legacy=!directOnly && !config.discovery;
+  if (legacy && config.firecrawl.enabled) {
     for (const [i,query] of config.firecrawl.queries.entries()) {
       await run('search-'+i,'Firecrawl '+(i+1),86400000, async () => {
         if (!apiKey) throw Error('Set FIRECRAWL_API_KEY to enable discovery');
@@ -106,18 +144,24 @@ export async function scan(store, config, options = {}) {
     else store.success(id,label,now,delay,data);
   }
   // Stage discovery and board results together so an interrupted initial scan cannot generate a backlog.
-  const boards=store.transaction(()=>selectBoards(store,config,results));
+  const boards=store.transaction(()=>selectBoards(store,config,results,legacy?undefined:verified??[]));
   const ids=new Set(boards.keys());
   if(!directOnly) ids.add('simplify');
-  if (config.firecrawl.enabled) config.firecrawl.queries.forEach((_,i)=>ids.add('search-'+i));
-  const queue = [...boards].map(([id,b])=>[id,b,b.minutes*60000])
+  if (legacy && config.firecrawl.enabled) config.firecrawl.queries.forEach((_,i)=>ids.add('search-'+i));
+  const due = [...boards].map(([id,b])=>[id,b,b.minutes*60000])
     .filter(([id,,delay])=>should(id,delay));
+  // Bound cold starts after a bulk import. Never defer manually selected boards.
+  const queue=automatic && !force ? [
+    ...due.filter(([,b])=>b.priority),
+    ...due.filter(([,b])=>!b.priority).sort((a,b)=>(a[1].checked||0)-(b[1].checked||0)).slice(0,60)
+  ] : due;
+  const fetchBoard=(url,opts)=>cache.get(key(url,opts))??get(url,opts);
   if (!queue.length && !results.length && store.meta('ids')===JSON.stringify([...ids])) return {checked:0,failed:0};
   log('Checking '+queue.length+' of '+boards.size+' employer boards…');
   async function worker() {
     while (queue.length) {
       const [id,b,delay] = queue.shift();
-      await run(id,b.company,delay,()=>harvest(b,get,{previous:store.priorJobs(id),now,budget:config.detailBudget??25}));
+      await run(id,b.company,delay,()=>harvest(b,fetchBoard,{previous:store.priorJobs(id),now,budget:config.detailBudget??25}));
       if (pace && queue.length) await sleep(pace);
     }
   }

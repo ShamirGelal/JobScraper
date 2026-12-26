@@ -42,6 +42,7 @@
     "batch": 8,
     "refreshHours": 24,
     "recheckDays": 14,
+    "careerPages": [],
     "virginia": [
       ["Reinventing Geospatial", "https://jobs.lever.co/rgi"],
       ["Redhorse Corporation", "https://jobs.lever.co/redhorsecorp"],

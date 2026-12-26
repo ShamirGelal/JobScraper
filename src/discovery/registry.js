@@ -3,7 +3,7 @@ import {boardURL} from '../providers/index.js';
 import {companyKey,tenantKey,combine} from './sources.js';
 
 export const day=86400000;
-export function validateDiscovery(c) {
+export function validateDiscovery(c,hosts=[]) {
   if(!c) return;
   for(const [key,max] of Object.entries({target:10000,batch:100,refreshHours:720,recheckDays:365})) {
     if(!Number.isInteger(c[key]) || c[key]<1 || c[key]>max) throw Error('Invalid discovery '+key);
@@ -12,6 +12,9 @@ export function validateDiscovery(c) {
     !Array.isArray(row)||typeof row[0]!=='string'||!companyKey(row[0])||!boardFromURL(row[1]))) {
     throw Error('Check discovery settings and Virginia career links');
   }
+  if(c.careerPages!=null && (!Array.isArray(c.careerPages)||c.careerPages.length>25||c.careerPages.some(row=>
+    !Array.isArray(row)||typeof row[0]!=='string'||!companyKey(row[0])||!hosts.includes(safeURL(row[1])?.hostname))))
+    throw Error('Use approved HTTPS career pages in customHosts');
 }
 
 export function initialize(store) {
@@ -27,7 +30,7 @@ export function stage(store,items,now) {
   const boards=combine(items);
   const insert=store.db.prepare('INSERT INTO prospects (id,kind,slug,company,rank,origins,firstSeen,lastSeen) '+
     'VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET lastSeen=excluded.lastSeen,'+
-    'rank=max(rank,excluded.rank),company=CASE WHEN excluded.rank>rank OR (company=slug AND excluded.company!=excluded.slug) '+
+    'rank=max(rank,excluded.rank),company=CASE WHEN (excluded.rank>rank OR company=slug) AND excluded.company!=excluded.slug '+
     'THEN excluded.company ELSE company END,origins=(SELECT json_group_array(value) FROM '+
     '(SELECT value FROM json_each(prospects.origins) UNION SELECT value FROM json_each(excluded.origins)))');
   for(const b of boards) {
@@ -75,24 +78,34 @@ export function inventory(store,config,now) {
   }
   const active=[], retry=[], fresh=[], cutoff=now-config.discovery.recheckDays*day;
   const rows=store.db.prepare('SELECT * FROM prospects ORDER BY verified IS NULL, rank DESC, firstSeen, id').all();
-  const issues={}, bySource={}, byPlatform={};
+  for(const b of rows) if(excluded.has(b.id)) reserve(claimed,b);
+  const issues={}, bySource={}, byPlatform={}, tagged={};
   let suppressed=0, waiting=0;
   for(const b of rows) {
-    if(excluded.has(b.id)||known(claimed,b)) {suppressed++;continue;}
     b.origins=JSON.parse(b.origins);
+    for(const s of b.origins) tagged[s]=(tagged[s]||0)+1;
+    if(excluded.has(b.id)||known(claimed,b)) {suppressed++;continue;}
     if(b.problem) issues[b.problem]=(issues[b.problem]||0)+1;
     if(b.verified!=null && b.verified>cutoff && !b.failures) {
       active.push(b);
       reserve(claimed,b);
       for(const s of b.origins) bySource[s]=(bySource[s]||0)+1;
       byPlatform[b.kind]=(byPlatform[b.kind]||0)+1;
-    } else if(b.due>now) waiting++;
+    } else if(b.failures && b.due>now) waiting++;
     else if(b.checked!=null) retry.push(b);
     else fresh.push(b);
   }
   const summary={candidates:rows.length,verified:active.length,suppressed,waiting,
-    due:fresh.length+retry.length,byPlatform,bySource,issues,
+    due:fresh.length+retry.length,byPlatform,bySource,tagged,issues,
     studentBoards:active.filter(b=>JSON.parse(b.proof).student).length,
     sources:store.db.prepare('SELECT * FROM discovery_sources ORDER BY id').all()};
   return {active,retry,fresh,summary,claimed};
+}
+
+export function discoveryStatus(store,config,now=Date.now()) {
+  if(!config.discovery?.enabled || !store.db.prepare("SELECT 1 FROM sqlite_master WHERE name='prospects'").get())
+    return null;
+  const {summary}=inventory(store,config,now);
+  const monitored=store.registry().filter(b=>b.enabled && b.origin==='discovery' && b.selected).length;
+  return {...summary,target:config.discovery.target,monitored};
 }

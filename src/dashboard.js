@@ -1,5 +1,6 @@
 import {readFileSync, writeFileSync, renameSync} from 'node:fs';
 import {safeURL} from './sources.js';
+import {discoveryStatus} from './discovery/registry.js';
 
 const template = readFileSync(new URL('./dashboard.html',import.meta.url),'utf8');
 
@@ -12,7 +13,7 @@ export function render(data) {
 export function dashboard(store,path,config,{live=false,sample=false}={}) {
   const ids = new Set(JSON.parse(store.meta('ids') || '[]'));
   const html = render({jobs:store.listings(), sources:store.status().filter(s=>ids.has(s.id)),
-    lastScan:Number(store.meta('lastScan')),preferred:config.preferredTerm,live,sample});
+    lastScan:Number(store.meta('lastScan')),discovery:discoveryStatus(store,config),preferred:config.preferredTerm,live,sample});
   writeFileSync(path+'.tmp',html);
   renameSync(path+'.tmp',path);
 }

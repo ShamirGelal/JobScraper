@@ -16,6 +16,15 @@ h1{font-size:clamp(28px,3vw,37px);letter-spacing:-1.2px;font-weight:650}h2{font-
 p,.hint,small{color:var(--dim)}p{margin-top:5px}.hint,small{font-size:13px}
 #status{margin-top:15px;padding:11px 16px;background:#e1f2ec;border-radius:9px;color:#185b4c;font-size:14px}
 #status.caution{background:#fff0d6;color:#714a08}
+#discovery{margin-top:12px}
+#discovery summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+#discovery summary:before{content:'▸';color:var(--green)}
+#discovery[open] summary:before{content:'▾'}
+#coverage{flex:1;min-width:180px}
+#progress{accent-color:var(--green);width:min(100%,210px);height:10px}
+#channels{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:14px}
+#channels div{padding:12px;background:#f3f6f6;border-radius:8px;font-size:14px}
+#channels .warn{background:#fff1da}
 nav{margin:24px 0 16px;gap:9px;flex-wrap:wrap}
 button,input,select,a{font:inherit}
 button,select,input{background:#fff;border:1px solid #cddbdd;border-radius:8px;padding:10px 13px;color:#243e48}
@@ -45,6 +54,13 @@ Internship Radar</div><span id="time"></span></div></header>
 <main>
 <div class="split"><div><h1 id="title">Internship matches</h1><p>U.S. engineering internships and co-ops across all terms</p></div><span class="hint" id="count"></span></div>
 <div id="status" role="status"></div>
+<details id="discovery" hidden>
+<summary><span id="coverage"></span><progress id="progress" aria-label="Verified employer goal"></progress><span class="hint">Discovery sources</span></summary>
+<p id="discovery-note"></p>
+<div id="channels"></div>
+<p class="hint">A company can appear in multiple sources. Verification requires a posting with a description and an HTTPS link. It does not guarantee an internship is open.</p>
+<p class="hint">Board directory adapted from <a href="https://github.com/dougal-paw/ats-job-boards" target="_blank" rel="noopener noreferrer">Dougal Paw</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).</p>
+</details>
 <nav id="tabs" aria-label="Quick filters"></nav>
 <div class="panel">
 <div class="filters">
@@ -70,6 +86,24 @@ const jobs=data.jobs;
 const failed=data.sources.filter(s=>s.problem);
 const ok=data.sources.filter(s=>s.good && !s.failures);
 const pending=jobs.filter(j=>j.pending).length;
+if(data.discovery && !data.sample){
+  const d=data.discovery;
+  $('discovery').hidden=false;
+  $('coverage').textContent=d.verified.toLocaleString()+' of '+d.target.toLocaleString()+' employers verified';
+  $('progress').max=d.target;
+  $('progress').value=d.verified;
+  $('discovery-note').textContent=d.monitored+' selected for monitoring · '+d.studentBoards+' with student postings in the sample · '+d.waiting+' awaiting retry';
+  const names={simplify:'Simplify',speedy:'SpeedyApply',alumni:'Past advertisers',directory:'Company directory',startups:'YC startups',virginia:'Virginia'};
+  for(const s of d.sources){
+    const search=s.id.startsWith('search-');
+    const tile=el('div','',s.problem?'warn':'');
+    const custom=s.id.startsWith('career-');
+    tile.append(el('strong',names[s.id]||(custom?'Career page ':'Firecrawl ')+(Number(s.id.slice(7))+1)),
+      el('small',s.problem||(search||custom?s.leads+' leads':(d.tagged[s.id]||0)+' leads · '+(d.bySource[s.id]||0)+' verified')),
+      el('small','Checked '+date(s.checked,true)));
+    $('channels').append(tile);
+  }
+}
 $('time').textContent=(data.sample?'Snapshot from ':'Last check ')+date(data.lastScan,true);
 $('count').textContent=new Set(jobs.map(j=>j.company)).size+' employers  ·  '+jobs.length+' matches';
 if(data.sample){
@@ -140,7 +174,7 @@ function draw(){
 }
 for(const id of controls)$(id).oninput=()=>{limit=40;draw()};
 $('more').onclick=()=>{limit+=40;draw()};draw();
-if(data.live)setInterval(()=>{if(!document.hidden&&document.activeElement===document.body&&scrollY<50)location.reload()},120000);
+if(data.live)setInterval(()=>{if(!document.hidden&&document.activeElement===document.body&&scrollY<50&&!$('discovery').open)location.reload()},120000);
 </script>
 </body>
 </html>

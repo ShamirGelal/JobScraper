@@ -66,6 +66,19 @@ export function tableLeads(markdown) {
   return leads;
 }
 
+// Parse links and embedded board widgets without executing scripts or following
+// arbitrary page links. Requests originate only from an explicit local allowlist.
+export function careerPageLeads(html,company) {
+  const leads=[];
+  const content=html.replace(/<!--[\s\S]*?-->/g,'');
+  for(const [,raw] of content.matchAll(/<(?:a|iframe|script)\b[^>]*?\s(?:href|src)\s*=\s*["']((?:https:)?\/\/[^"']+)["']/gi)) {
+    const url=raw.startsWith('//')?'https:'+raw:raw;
+    const b=lead(url,company,'careers',125);
+    if(b) leads.push(b);
+  }
+  return combine(leads);
+}
+
 // CSV names and department labels can contain commas, quotes or newlines.
 function* csv(text) {
   let row=[], field='', quoted=false;
@@ -130,7 +143,7 @@ export function combine(items) {
     if(!old) byId.set(id,{...b,origins:[...b.origins]});
     else {
       old.origins=[...new Set([...old.origins,...b.origins])];
-      if(b.rank>old.rank || old.company===old.slug && b.company!==b.slug) old.company=b.company;
+      if((b.rank>old.rank || old.company===old.slug) && b.company!==b.slug) old.company=b.company;
       old.rank=Math.max(old.rank,b.rank);
     }
   }
@@ -148,6 +161,9 @@ export function channels(config,get,apiKey,boards,feed) {
     virginia:async()=>config.discovery.virginia.map(([name,url])=>lead(url,name,'virginia',250)).filter(Boolean),
     startups:async()=>startupLeads(await json(urls.startups),boards())
   };
+  for(const [i,[name,url]] of (config.discovery.careerPages||[]).entries()) {
+    sources['career-'+i]=async()=>careerPageLeads(await get(url,{format:'text',redirects:2,maxBytes:2*1024*1024}),name);
+  }
   if(config.firecrawl.enabled) config.firecrawl.queries.forEach((query,i)=>{
     sources['search-'+i]=async()=>{
       if(!apiKey) throw Error('Firecrawl key missing');

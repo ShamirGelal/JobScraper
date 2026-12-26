@@ -7,6 +7,8 @@ import {Store} from './store.js';
 import {scan, deliver, validate, configuredBoards} from './scan.js';
 import {notify} from './notify.js';
 import {dashboard} from './dashboard.js';
+import {acquire,release} from './lock.js';
+import {discoveryStatus} from './discovery/registry.js';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const dir=join(root,'.radar');
@@ -15,29 +17,19 @@ const filename=join(dir,'radar.sqlite');
 const mode=process.argv[2] || 'watch';
 const live=mode==='watch';
 
-function acquire(store) {
-  store.transaction(()=>{
-    const pid=Number(store.meta('pid'));
-    if (pid && pid!==process.pid) {
-      let alive=true;
-      try { process.kill(pid,0); } catch(e) { alive=e.code!=='ESRCH'; }
-      if (alive) throw Error('A monitor is already running (PID '+pid+'). Open '+page);
-    }
-    store.set('pid',process.pid);
-  });
-}
-function release(store) {
-  if (Number(store.meta('pid'))===process.pid) store.set('pid',0);
-  store.close();
-}
-
-function status(store) {
+function status(store,config) {
   const ids=new Set(JSON.parse(store.meta('ids')||'[]'));
   const active=store.status().filter(s=>ids.has(s.id));
   const jobs=store.listings(), time=Number(store.meta('lastScan'));
   console.log('Last scan:',time ? new Date(time).toLocaleString() : 'never');
   console.log(active.filter(s=>s.good&&!s.failures).length+'/'+active.length+' sources responding');
   console.log(jobs.length+' saved matches, '+jobs.filter(j=>j.pending).length+' alerts pending');
+  const d=discoveryStatus(store,config);
+  if(d) {
+    console.log('Discovery:',d.verified+'/'+d.target+' verified employers, '+d.monitored+' selected, '+d.studentBoards+' with a student posting in the sample.');
+    console.log(d.candidates+' candidate boards, '+d.waiting+' waiting to retry.');
+    for(const row of d.sources) console.log('  '+row.id+' — '+(row.problem||row.leads+' boards'));
+  }
   for (const s of active.filter(s=>s.problem)) console.log(s.id+' — '+s.problem);
   if (existsSync(page)) console.log('Dashboard:',page);
 }
@@ -57,7 +49,7 @@ async function main() {
   if (existsSync(join(root,'.env'))) process.loadEnvFile(join(root,'.env'));
   mkdirSync(dir,{recursive:true});
   const store=new Store(filename);
-  if (mode==='status') {status(store);store.close();return;}
+  if (mode==='status') {status(store,config);store.close();return;}
   acquire(store);
   const stop=new AbortController();
   process.on('SIGINT',()=>stop.abort());
@@ -69,7 +61,7 @@ async function main() {
   try {
     do {
       const warnings=new Map();
-      const result=await scan(store,config,{force:!live,log:line=>{
+      const result=await scan(store,config,{force:!live,signal:stop.signal,log:line=>{
         const parts=line.split(' — ');
         if (parts.length===1) console.log(line);
         else warnings.set(parts[1],(warnings.get(parts[1])||0)+1);

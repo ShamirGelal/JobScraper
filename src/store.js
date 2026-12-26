@@ -64,7 +64,7 @@ export class Store {
     if(!board.company?.trim() || (minutes!=null && (!Number.isInteger(minutes)||minutes<1))) throw Error('Invalid company or interval');
     this.db.prepare("INSERT INTO companies (id,kind,slug,company,endpoint,origin,minutes) VALUES (?,?,?,?,?,?,?) "+
       "ON CONFLICT(id) DO UPDATE SET company=excluded.company,origin=excluded.origin,minutes=excluded.minutes,slug=excluded.slug,endpoint=excluded.endpoint "+
-      "WHERE (excluded.origin='manual' OR (companies.origin!='manual' AND (excluded.origin='config' OR companies.origin!='config'))) "+
+      "WHERE (excluded.origin='manual' OR (companies.origin!='manual' AND (excluded.origin IN ('config','discovery') OR companies.origin!='config'))) "+
       "AND (companies.company,companies.origin,companies.minutes,companies.slug) IS NOT (excluded.company,excluded.origin,excluded.minutes,excluded.slug)")
       .run(id,board.kind,board.slug,board.company,endpoint,origin,minutes);
     return id;

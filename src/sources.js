@@ -36,7 +36,7 @@ export async function firecrawl(query, config, apiKey, request) {
     method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},
     body:JSON.stringify({query,limit:config.firecrawl.resultsPerQuery,includeDomains:[
       'job-boards.greenhouse.io','boards.greenhouse.io','jobs.lever.co','jobs.ashbyhq.com',
-      'myworkdayjobs.com','oraclecloud.com','icims.com','jobs.smartrecruiters.com']})
+      'myworkdayjobs.com','myworkdaysite.com','oraclecloud.com','icims.com','jobs.smartrecruiters.com','careers.smartrecruiters.com']})
   });
   if(!result.success) throw Error('Firecrawl search failed');
   return array(result.data?.web).map(row=>boardFromURL(row.url)).filter(Boolean);
