@@ -1,6 +1,6 @@
 # Internship Radar
 
-[Phase 2 checklist and live evidence](docs/PHASE2.md) · [Seven-day evaluation](https://github.com/ShamirGelal/JobScraper/actions/runs/51432760409)
+[Automatic employer discovery](docs/PHASE3.md) · [Phase 2 ingestion](docs/PHASE2.md) · [Seven-day evaluation](https://github.com/ShamirGelal/JobScraper/actions/runs/51432760409)
 
 Get a Windows desktop alert when a watched employer publishes a matching U.S. internship. Search a local dashboard, filter VA, DC, MD and remote opportunities, and go straight to the posting. The project never submits applications.
 
@@ -8,7 +8,7 @@ Get a Windows desktop alert when a watched employer publishes a matching U.S. in
 
 1. Extract the ZIP if needed. Keep the project files together. Use Windows 10 or 11 with [Node.js 24 or later](https://nodejs.org/) and Windows PowerShell. No npm packages or API keys are needed for the default workflow.
 2. Double-click **Start-Radar.cmd**. Leave the terminal open. The dashboard opens after the first scan. The browser can be closed without stopping alerts.
-3. Check the source count and warnings. The first successful scan of each source saves existing matches quietly. Later scans send a desktop alert for each new match. Use **Ctrl+C** to stop.
+3. Expand **Discovery sources** to see how many employers passed verification and where they came from. The monitor builds its watchlist in small batches. The initial scan saves existing matches quietly. Later scans send desktop alerts. Use **Ctrl+C** to stop.
 4. To start automatically when you log in, you can put a shortcut to Start-Radar.cmd in your Windows Startup folder. Press Win+R and enter `shell:startup`. Remove the shortcut to undo this. The project does not change login settings on its own.
 
 The monitor needs an awake PC, an interactive signed-in Windows session and an internet connection. It catches up on the next successful scan after sleep. Jobs that open and close while the monitor is asleep can be missed.
@@ -26,6 +26,9 @@ Run these commands from the project directory in PowerShell.
 | `npm run scan` | Run one scan, respecting failure backoff and the Firecrawl schedule |
 | `npm run status` | Inspect source errors, pending notifications and saved matches |
 | `npm run boards -- list` | List known boards, state, interval, latest success and errors |
+| `npm run discover -- --target 500` | Verify up to the first 500 additional employers in a bulk pass, keeping progress in SQLite |
+| `npm run discover` | Continue to the configured goal of 1,000 and write **.radar/discovery.json** |
+| `npm run validate:discovery` | Test live discovery in an empty in-memory database with Firecrawl off |
 | `npm run validate:live` | Test each configured public board, requiring 50 employers and at least one success per configured platform |
 | `npm run validate:recovery` | Check Workday and iCIMS feed coverage plus real employer descriptions on custom sites |
 | `npm test` | Run offline tests, including source fixtures, eligibility, retries and restart behavior |
@@ -37,13 +40,22 @@ Run only one monitoring or scanning process for each project folder. To update p
 | Source | Default interval | Purpose |
 | --- | --- | --- |
 | 96 configured employers | 5 minutes | Seven hiring platforms with longer waits after errors |
-| Up to 75 additional employers | 20 minutes | Direct boards discovered through relevant internship links in the feed |
+| Up to 1,000 discovered employers | 20 minutes | Poll due boards in batches, starting with the longest waiting |
 | [Simplify and Pitt CSC](https://github.com/SimplifyJobs/Summer2027-Internships) | 30 minutes | Wider U.S. coverage including other hiring platforms, subject to feed delays |
-| [Firecrawl search](https://docs.firecrawl.dev/features/search) | Daily, optional | Look for additional supported employer boards, up to 15 monitored at once |
+| Employer directories and internship repositories | Daily | Find current and past advertisers, Virginia employers and hiring startups |
+| [Firecrawl search](https://docs.firecrawl.dev/features/search) | Daily, optional | Add leads to the same verification queue |
 
 These are polling targets. Network delays, long responses, throttling, retries and the 30-second scheduler can add time. An employer can change platforms or close a listing between checks. An aggregate feed can lag publication or retain a closed listing. No crawler can guarantee nationwide coverage or the exact instant every job opens.
 
 The employer integrations use [Greenhouse](https://developers.greenhouse.io/job-board.html), [Lever](https://github.com/lever/postings-api), [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api), Workday, Oracle Cloud, iCIMS and SmartRecruiters. The crawler requests public job data and follows supported board links. It does not sign into job sites. It reads the public feed across all available terms, including jobs outside these seven platforms. For feed-only employers in `customHosts`, the crawler also reads public JobPosting metadata or a complete job description section from the page. Check the source repository and season when recruiting rolls to the next year.
+
+## Automatic discovery
+
+Run `npm start` for gradual discovery. To fill the watchlist sooner, stop the monitor, run `npm run discover` once, then restart it. You can interrupt a bulk pass and resume it later. No account, cloud deployment or paid search is required.
+
+The app reads public internship listings and business directories, recognizes supported hiring platforms, and verifies one posting directly on each candidate board. A verified employer may have no open internship. Only student roles enter the shared job catalog. Your profile determines which ones appear as matches.
+
+The [discovery guide](docs/PHASE3.md) covers configuration, validation criteria, evidence and source attribution. Board leads include adapted data from [Dougal Paw](https://github.com/dougal-paw/ats-job-boards) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Company registry
 
@@ -87,7 +99,7 @@ The matcher uses title keywords for software, AI and machine learning, embedded 
 - Add terms to `extraTitlePhrases` or `ignoreTitlePhrases`. Ordinary jobs still need an internship signal.
 - To prioritize an employer, add its board slug and display name inside the relevant provider in `boards`. For a URL such as `https://job-boards.greenhouse.io/appian/jobs/8041237`, the slug is `appian`. Keep existing entries and valid JSON commas.
 - Exclude a board from direct polling with an entry like `"greenhouse:appian"` in `blockedBoards`. Its jobs can still appear through the broader feed.
-- Adjust the three intervals and discovery limits for your bandwidth and the providers' published terms. The crawler uses four board workers. It backs off failing sources and honors Retry-After.
+- Adjust the intervals, `discovery.batch` and `discovery.target` for your bandwidth. The crawler uses four polling workers and six discovery workers. It backs off failing sources and honors Retry-After.
 
 ## Optional Firecrawl discovery
 
@@ -95,7 +107,7 @@ The default run needs no key. Custom career pages use public JSON-LD and HTML fi
 
 1. Copy **.env.example** to **.env** and put your own API key in `FIRECRAWL_API_KEY`. Keep the key private. This project may reside in a synced folder, so an environment variable is another option.
 2. Set `firecrawl.enabled` to `true` in **config.json**. Review the four queries and the results limit. Each query runs on its own daily schedule and may consume credits.
-3. Restart. The crawler reads board links from search results and checks the employer API for actual openings. Search snippets alone never trigger a notification. To turn it off, set the flag to `false` and restart.
+3. Restart. The crawler reads board links from search results and checks the employer API for actual openings. Search snippets alone never trigger a notification. Turn the flag off and restart to stop new searches. Previously verified boards remain in the registry until disabled or removed from selection.
 
 ## Reliability and troubleshooting
 
