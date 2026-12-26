@@ -51,7 +51,7 @@ Internship Radar</div><span id="time"></span></div></header>
 <input id="q" type="search" aria-label="Search jobs" placeholder="Search roles, employers or locations">
 <select id="area" aria-label="Field"><option value="">All fields</option></select>
 <select id="term" aria-label="Term"><option value="">All terms</option></select>
-<select id="sort" aria-label="Sort"><option value="priority">Priority first</option><option value="new">Newest discoveries</option><option value="date">Latest source dates</option></select>
+<select id="sort" aria-label="Sort"><option value="date">Newest postings first</option><option value="priority">Priority first</option></select>
 </div>
 <div class="bar"><span id="results" aria-live="polite"></span><span id="source"></span></div>
 <div id="list"></div>
@@ -76,7 +76,6 @@ if(data.sample){
   $('title').textContent='Internship preview';
   $('status').textContent='This snapshot includes listings the public feed marked active. Check eligibility and availability on the employer’s site. Run Start-Radar.cmd for live alerts.';
   $('diagnostics').hidden=true;
-  $('sort').options[1].textContent='Newest feed entries';
 }else{
   $('status').textContent=(data.live?'Last scan':'Saved scan')+'  ·  '+ok.length+' of '+data.sources.length+' sources responding'+(failed.length?'  ·  '+failed.length+' with warnings. See source details below.':'')+(pending?'  ·  '+pending+' alerts waiting':'');
   if(!ok.length) $('status').textContent='No sources responded. Check the internet connection and source details. Previously saved matches may be outdated.';
@@ -94,8 +93,8 @@ for(const term of new Set([data.preferred,...jobs.flatMap(j=>j.term.split(' / ')
 let group=0,limit=40;
 const controls=['q','term','area','sort'];
 try{
-  const saved=JSON.parse(sessionStorage.getItem('radar:'+location.pathname));
-  if(saved){for(const id of controls)if(id==='q'||[...$(id).options].some(o=>o.value===saved[id]))$(id).value=saved[id];group=groups[saved.group]?saved.group:0}
+  const saved=JSON.parse(sessionStorage.getItem('radar:v2:'+location.pathname));
+  if(saved){for(const id of controls)if(typeof saved[id]==='string' && (id==='q'||[...$(id).options].some(o=>o.value===saved[id])))$(id).value=saved[id];group=groups[saved.group]?saved.group:0}
 }catch{}
 groups.forEach(([label,predicate],i)=>{
   const button=el('button',label);
@@ -126,7 +125,7 @@ function row(job){
 }
 function draw(){
   const state=Object.fromEntries(controls.map(k=>[k,$(k).value]));
-  try{sessionStorage.setItem('radar:'+location.pathname,JSON.stringify({...state,group}))}catch{}
+  try{sessionStorage.setItem('radar:v2:'+location.pathname,JSON.stringify({...state,group}))}catch{}
   [...$('tabs').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===group));
   const search=state.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const rows=jobs.filter(j=>groups[group][1](j)&&(!state.area || j.area===state.area)&&(!state.term || j.term.split(' / ').includes(state.term)|| (state.term===data.preferred&&j.preferred))&&search.every(w=>[j.company,j.title,j.area,...j.locations].join(' ').toLowerCase().includes(w)));

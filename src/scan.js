@@ -1,3 +1,4 @@
+import {newestFirst} from './postings.js';
 import {validateProfile} from './eligibility.js';
 import {request} from './http.js';
 import {enrichFeed} from './providers/custom.js';
@@ -257,9 +258,11 @@ export async function scan(store, config, options = {}) {
 }
 
 export async function deliver(store, notify, log=console.log, profile="default") {
-  const pending=store.listings(profile,{pendingOnly:true}).filter(j=>j.pending && !j.missing).sort((a,b)=>b.priority-a.priority);
+  const epoch=store.notificationEpoch;
+  const pending=store.listings(profile,{pendingOnly:true}).filter(j=>j.pending && !j.missing).sort(newestFirst);
   let sent=0;
   for (const job of pending) {
+    if(profile==='default' && epoch!==store.notificationEpoch) return {sent,remaining:0};
     try {
       await notify(job);
       store.sent(job.id,profile);

@@ -4,7 +4,7 @@ Run `npm start` on an awake Windows PC with Node.js 24 or newer. Stop an older w
 
 ## Choose how often to check each board
 
-Run `npm run boards -- list` to see each board ID, selection state, effective priority, interval and last successful check. These settings affect polling speed. They do not change the match score.
+Run `npm run boards -- list` to see each board ID, selection state, effective priority, interval and last successful check. These settings affect polling speed. The dashboard sorts by newest posting first regardless of polling priority.
 
 | Tier | Default | Settings in config.json |
 | --- | ---: | --- |

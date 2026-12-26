@@ -7,7 +7,7 @@ Get a Windows desktop alert when a watched employer publishes a matching U.S. in
 ## Start on Windows
 
 1. Extract the ZIP if needed. Keep the project files together. Use Windows 10 or 11 with [Node.js 24 or later](https://nodejs.org/) and Windows PowerShell. No npm packages or API keys are needed for the default workflow.
-2. Double-click **Start-Radar.cmd**. Leave the terminal open. The dashboard opens after the first scan. The browser can be closed without stopping alerts.
+2. Double-click **Start-Radar.cmd**. Leave the terminal open. The dashboard opens with saved matches while the first scan runs. The browser can be closed without stopping alerts.
 3. Expand **Discovery sources** to see how many employers passed verification and where they came from. The monitor builds its watchlist in small batches. The initial scan saves existing matches quietly. Later scans send desktop alerts. Use **Ctrl+C** to stop.
 4. To start automatically when you log in, you can put a shortcut to Start-Radar.cmd in your Windows Startup folder. Press Win+R and enter `shell:startup`. Remove the shortcut to undo this. The project does not change login settings on its own.
 
@@ -15,9 +15,11 @@ The monitor needs an awake PC, an interactive signed-in Windows session and an i
 
 **Internship-Radar.html** is a separate offline preview from December 23, 2026. It contains leads from the [Simplify and Pitt CSC feed snapshot](https://github.com/SimplifyJobs/Summer2027-Internships/tree/2b3c2090935499ed04746556a76d07660091af56) and never starts monitoring. The live dashboard is **.radar/matches.html**. Refresh it manually while browsing results. It refreshes automatically near the top when the page is idle.
 
-## Rank matches against your résumé
+## Notifications
 
-Run `npm run resume:import -- "C:\path\resume.txt"` with a text, Markdown or LaTeX résumé. Check the extracted terms in `.radar/resume.json` and add your career interests. You can also [enter a profile manually](docs/PHASE6.md). Restart Radar and choose **Best résumé fit** on the dashboard. Expand a score to see the evidence behind it. Eligibility and alerts work independently of the score.
+Use **Notifications on** or **Notifications off** in the live dashboard header. Switching off clears queued alerts and keeps scanning. Switching back on alerts you only about future openings. The setting survives restarts. An alert already being delivered can still arrive. Manual test alerts are separate.
+
+Run `npm run dashboard` to change this setting on saved matches without fetching jobs or sending alerts. Starting the watcher automatically closes that standalone session. The switch connects to this computer only. If you restart Radar, refresh the page to reconnect. The static preview has no notification switch. If there are alerts waiting when you launch Start-Radar.cmd, you have 15 seconds to turn them off before scanning starts.
 
 ## Terminal commands
 
@@ -30,9 +32,6 @@ Run these commands from the project directory in PowerShell.
 | `npm run scan` | Run one scan, respecting failure backoff and the Firecrawl schedule |
 | `npm run status` | Inspect source errors, pending notifications and saved matches |
 | `npm run eligibility -- Appian` | Explain decisions for saved target roles, including exclusions. Omit Appian to check all employers |
-| `npm run resume` | Show the 20 highest résumé scores offline. Optionally filter with `-- Appian` |
-| `npm run resume -- --dashboard` | Refresh the dashboard from saved jobs with the monitor stopped |
-| `npm run evaluate:resume` | Compare ranking methods on fictional résumés and job descriptions |
 | `npm run history` | Inspect the latest 100 changes to matches, including closures |
 | `npm run boards -- priority greenhouse:appian high` | Save a polling priority locally. Choose high, normal, low or auto |
 | `npm run boards -- list` | List known boards, state, interval, latest success and errors |
@@ -101,11 +100,11 @@ Close the Phase 1 watcher before upgrading. Make a backup of the closed `.radar/
 
 Collection stores student postings and full available descriptions before applying profile rules. A direct board may require several polls to fill all details. The default `detailBudget` is 12 detail requests per board per sweep. Missing descriptions are marked for review and remain eligible for retry. A public feed link may have no description. Missing pay, publication time and remote status remain unknown.
 
-`Store.catalog()` returns shared records including first and last detection times. `Store.listings(profile)` reads that profile's results without the descriptions. Additional profiles can be defined under `profiles` in the configuration, for example `{"second":{"graduation":"2028-05","classYear":2}}`. Only the default profile sends Windows alerts. Use fictitious profiles in public commits. Résumé upload and account management remain future work.
+`Store.catalog()` returns shared records including first and last detection times. `Store.listings(profile)` reads that profile's results without the descriptions. Additional profiles can be defined under `profiles` in the configuration, for example `{"second":{"graduation":"2028-05","classYear":2}}`. Only the default profile sends Windows alerts. Use fictitious profiles in public commits.
 
 ## Tune the search
 
-The default profile is a first-year undergraduate graduating in May 2029. All U.S. terms are considered. The priority sort favors the Virginia, DC and Maryland area, remote work, Summer 2027, unspecified terms and clear first-year signals. The dropdown filters work together with text search. Select **Newest discoveries** for the latest detections.
+The default profile is a first-year undergraduate graduating in May 2029. All U.S. terms are considered. The dashboard and alert queue default to **Newest postings first**. Radar uses the employer publication date or the feed date for feed-only listings. Jobs without a publication or feed date come last. Detection time breaks ties. Workday start dates do not count as posting dates. The optional priority sort favors the Virginia, DC and Maryland area, remote work, Summer 2027, unspecified terms and clear first-year signals. The dropdown filters work together with text search. Select **Newest discoveries** for the latest detections.
 
 Use the **All eligibility** filter to see roles with **No conflicts found** or **Needs review**. Both groups can trigger alerts. Hard conflicts stay in the shared catalog for inspection with `npm run eligibility`. These labels describe the requirements Radar recognized. Always check the posting.
 
@@ -133,5 +132,5 @@ The default run needs no key. Custom career pages use public JSON-LD and HTML fi
 - **Identity.** SQLite tracks stable posting identifiers where available, with normalized URLs as a fallback. Shared Workday and tenant-specific URLs, or a feed and a direct board, should yield one alert for the same posting. Different job IDs can produce separate alerts for identical titles. Reposts under the same ID need two successful absent snapshots before a new alert. Failed scans preserve the previous snapshot.
 - **Delivery.** Windows notifications use the PowerShell app identity. A small clickable desktop popup is the fallback if the toast service is unavailable. A delivery error stays queued for retry. Windows notification settings can suppress a toast after accepting it. Closing the monitor during delivery can cause a repeat. Use the dashboard as the persistent record.
 - **Network failures.** If all sources report ENOTFOUND, check DNS or the network from the Windows session running the project. A failed first scan creates no baseline. A 404 often indicates a retired board slug. See **Source details** for individual failures. The monitor retries automatically. A one-time scan returns a nonzero exit code on a failed source or undelivered alert.
-- **Storage.** The SQLite database and local HTML live under **.radar/**. Do not run two copies against the same synced database. Your sync provider may copy this folder. The app does not upload a résumé. Optional searches and explicitly budgeted custom job URLs go to Firecrawl.
+- **Storage.** The SQLite database and local HTML live under **.radar/**. Do not run two copies against the same synced database. Your sync provider may copy this folder. Optional searches and explicitly budgeted custom job URLs go to Firecrawl.
 - **Project layout.** Board adapters live in **src/providers/** and feed discovery in **src/sources.js**, matching rules in **src/match.js**, polling in **src/scan.js**, persistence in **src/store.js**, Windows delivery in **src/notify.js** and **src/notify.ps1**, and rendering in **src/dashboard.js** and **src/dashboard.html**.
